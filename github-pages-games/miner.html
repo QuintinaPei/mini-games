@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#181310">
+  <meta name="description" content="玉米君和小暴龙双人同屏，各放一只抓钩，一起闯 50 关。">
+  <title>金脉矿工</title>
+  <link rel="stylesheet" href="miner.css?v=20261216-orange">
+  <script src="miner.js?v=20261216-orange" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        <div><h1>金脉矿工</h1><p id="subtitle">玉米君和小暴龙 · 同屏 50 关</p></div>
+      </div>
+      <nav class="header-tools" aria-label="游戏设置">
+        <a class="quiet" href="index.html" aria-label="返回小游戏合集">‹ <span>小游戏合集</span></a>
+        <a class="quiet" id="switch-mode" href="?mode=solo">单人版</a>
+        <button class="quiet" type="button" id="sound" aria-label="游戏音效" aria-pressed="false">音效关</button>
+      </nav>
+    </header>
+
+    <div class="layout">
+      <section class="machine" aria-label="抓矿游戏">
+        <div class="hud">
+          <div class="meter"><span>矿区</span><strong><b id="stage">01</b><small> / <b id="stage-total">50</b></small></strong></div>
+          <div class="meter gold-meter"><span>本关收益</span><strong><b id="score">0</b><small> / <b id="target">260</b></small></strong></div>
+          <div class="meter clock-meter"><span>剩余时间</span><strong><b id="time">44</b><small> 秒</small></strong></div>
+        </div>
+        <div class="mine" id="mine">
+          <canvas id="field" aria-label="玉米君和小暴龙各用一只抓钩。点击矿洞左右两边，或按 A 和 L 分别放钩。"></canvas>
+          <div class="curtain" id="curtain">
+            <div class="dialog" id="dialog">
+              <span class="dialog-mark" aria-hidden="true">◆</span>
+              <p class="dialog-kicker" id="dialog-kicker">第 01 矿区</p>
+              <h2 id="dialog-title">第一铲金</h2>
+              <p class="dialog-copy" id="dialog-copy">等抓钩摆到想抓的矿石方向，点一下放钩。<br>在倒计时结束前赚到 260 金。</p>
+              <button class="button primary" id="play" type="button">开始挖矿</button>
+              <div class="perks" id="perks" hidden>
+                <button class="perk" id="reel" type="button"><strong>强化绞盘</strong><span>以后每关收钩更快</span></button>
+                <button class="perk" id="shears" type="button"><strong>备用剪钳</strong><span>以后每关多剪 1 次</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="controls" id="controls">
+          <div class="player-controls">
+            <button class="button primary cast" type="button" id="cast" disabled><span class="player-name">玉米君</span><span id="cast-label">放钩</span><kbd id="corn-key">A</kbd></button>
+            <button class="button secondary" type="button" id="cut" aria-label="玉米君剪绳" disabled>剪绳 <span id="cuts">×2</span></button>
+          </div>
+          <div class="player-controls rival" id="rival-controls">
+            <button class="button primary cast" type="button" id="rival-cast" disabled><span class="player-name">小暴龙</span><span id="rival-cast-label">放钩</span><kbd>L</kbd></button>
+            <button class="button secondary" type="button" id="rival-cut" aria-label="小暴龙剪绳" disabled>剪绳 <span id="rival-cuts">×2</span></button>
+          </div>
+          <div class="team-controls">
+            <button class="button secondary" type="button" id="pause" disabled>暂停</button>
+            <button class="button secondary leave" type="button" id="next" hidden>结算</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="sidebar" aria-label="矿区信息">
+        <section class="panel mission">
+          <h2>矿区任务</h2>
+          <p class="mine-name" id="mine-name">浅层砂岩</p>
+          <p class="mission-copy" id="mission-copy">先抓近处的小金块，攒够 260 金就能过关。</p>
+          <progress id="progress" max="260" value="0" aria-label="本关收益进度"></progress>
+          <div class="status" id="status" role="status">抓钩会自动左右摆动</div>
+        </section>
+        <section class="panel ledger">
+          <h2>矿物图鉴</h2>
+          <ul>
+            <li><span class="ore nugget" aria-hidden="true"></span><span>小金块</span><strong>+95</strong></li>
+            <li><span class="ore ore-gold" aria-hidden="true"></span><span>大金块</span><strong>+230</strong></li>
+            <li><span class="ore crystal" aria-hidden="true"></span><span>紫晶</span><strong>+185</strong></li>
+            <li><span class="ore ore-stone" aria-hidden="true"></span><span>石头</span><strong>+15</strong></li>
+            <li id="amber-entry" hidden><span class="ore amber" aria-hidden="true"></span><span>琥珀</span><strong>+275</strong></li>
+            <li id="sand-entry" hidden><span class="ore sand" aria-hidden="true"></span><span>时砂晶</span><strong>+4 秒</strong></li>
+          </ul>
+        </section>
+        <section class="panel record">
+          <h2>最高累计收益</h2><p><strong id="best">0</strong><span> 金</span></p>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
