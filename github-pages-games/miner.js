@@ -921,13 +921,13 @@ function drawCornMiner(player) {
   circle(-12, -31, 2, '#f9c87b');
   circle(2, -32, 2, '#f9c87b');
 
-  // A husk collar frames the cob and keeps the silhouette readable at phone size.
+  // The husk and the kernels at the back of the cob stay clear of the face.
   polygon([[-22, -50], [-28, -57], [-30, -46], [-20, -34], [-10, -33]], '#79974f', '#354d32', 1.8);
   polygon([[7, -47], [18, -55], [17, -43], [7, -32], [-3, -32]], '#527648', '#354d32', 1.8);
   const cornLight = ctx.createLinearGradient(-24, -63, 12, -37);
-  cornLight.addColorStop(0, '#ffdd7e');
-  cornLight.addColorStop(.56, '#f6bd49');
-  cornLight.addColorStop(1, '#d88c35');
+  cornLight.addColorStop(0, '#fff0a0');
+  cornLight.addColorStop(.58, '#ffdb72');
+  cornLight.addColorStop(1, '#e8a237');
   ctx.beginPath();
   ctx.moveTo(-24, -57);
   ctx.bezierCurveTo(-24, -73, 5, -73, 12, -61);
@@ -939,23 +939,37 @@ function drawCornMiner(player) {
   ctx.lineWidth = 2.2;
   ctx.strokeStyle = '#784823';
   ctx.stroke();
-  for (const [x, y] of [[-18, -58], [-10, -60], [-1, -60], [8, -58], [-20, -51], [-13, -51], [13, -51], [-18, -44], [-10, -43], [12, -43], [-9, -38]]) {
-    roundRect(x - 3, y - 3, 6, 5.8, 2, '#ffd66b', '#bc782d80', 1);
+  ctx.save();
+  ctx.clip();
+  ctx.beginPath();
+  ctx.moveTo(-25, -67);
+  ctx.lineTo(-15, -67);
+  ctx.quadraticCurveTo(-20, -52, -11, -34);
+  ctx.lineTo(-29, -34);
+  ctx.closePath();
+  ctx.fillStyle = '#d78a2990';
+  ctx.fill();
+  for (const [x, y] of [[-25, -59], [-24, -51], [-21, -43]]) {
+    roundRect(x, y, 7.5, 5.4, 2.4, '#f9c455');
   }
+  ctx.restore();
   const blink = !reducedMotion && state.elapsed > 0 && state.elapsed % 4.8 > 4.65;
   const eyeShift = releasing ? 1 : 0;
-  for (const x of [-6, 5]) {
+  for (const x of [-6, 6]) {
     if (blink) strokePath([[x - 2, -51], [x + 2, -51]], '#4a3023', 2);
     else {
-      circle(x, -51, 3.3, '#fff0c9');
-      circle(x + .8 + eyeShift, -50.5, 2, '#4a3023');
+      circle(x, -51, 3.8, '#fff6dd');
+      circle(x + .8 + eyeShift, -50.5, 2.1, '#4a3023');
     }
   }
-  strokePath([[-3, -44], [1, player.cheer > 0 ? -40 : -42], [6, -44]], '#783f28', 1.9);
-  circle(-13, -44, 2.6, '#eb9b58');
-  circle(13, -44, 2.6, '#eb9b58');
+  ctx.beginPath();
+  ctx.moveTo(-3, -44);
+  ctx.quadraticCurveTo(2, player.cheer > 0 ? -36 : -39, 7, -44);
+  ctx.strokeStyle = '#713d27';
+  ctx.lineWidth = 1.9;
+  ctx.stroke();
 
-  // Helmet and headlamp sit above the visible rows of kernels.
+  // Helmet and headlamp sit above the cob.
   ctx.beginPath();
   ctx.moveTo(-27, -62);
   ctx.quadraticCurveTo(-25, -78, -8, -79);
