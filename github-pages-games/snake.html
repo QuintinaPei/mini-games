@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#f4f3eb">
   <meta name="description" content="复古掌机风格的贪吃蛇。吃苹果、躲障碍，挑战 30 关。">
   <title>苹果贪吃蛇</title>
+  <link rel="stylesheet" href="game-navigation.css">
   <style>
     :root {
       color-scheme: light;
@@ -476,9 +477,12 @@
           <p>吃苹果，躲障碍，挑战 30 关。</p>
         </div>
       </div>
-      <button type="button" class="sound" id="sound" aria-label="音效" aria-pressed="false">
-        <span class="speaker" aria-hidden="true"></span><span>音效</span><span class="sound-state" id="sound-state" aria-hidden="true">关</span>
-      </button>
+      <div class="game-header-actions">
+        <a class="collection-link" href="index.html" data-theme="snake">返回合集</a>
+        <button type="button" class="sound" id="sound" aria-label="音效" aria-pressed="false">
+          <span class="speaker" aria-hidden="true"></span><span>音效</span><span class="sound-state" id="sound-state" aria-hidden="true">关</span>
+        </button>
+      </div>
     </header>
 
     <div class="layout">

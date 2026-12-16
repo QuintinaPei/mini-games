@@ -1,0 +1,58 @@
+.game-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.collection-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 4px 11px;
+  border: 1px solid var(--collection-border, #bd9c59);
+  border-radius: 9px;
+  background: var(--collection-background, #fff8e3);
+  color: var(--collection-ink, #684722);
+  font-size: .875rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.collection-link::before {
+  content: '';
+  width: .42em;
+  height: .42em;
+  border-bottom: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.collection-link:hover { background: var(--collection-hover, #f7e7b5); }
+.collection-link:focus-visible { outline: 2px solid var(--collection-focus, #986631); outline-offset: 3px; }
+
+.collection-link[data-theme="snake"] {
+  --collection-border: #9fb88d;
+  --collection-background: #eef3e3;
+  --collection-ink: #2b4e3b;
+  --collection-hover: #e2eccf;
+  --collection-focus: #668c4b;
+}
+
+.collection-link[data-theme="miner"] {
+  --collection-border: #885737;
+  --collection-background: #3b271d;
+  --collection-ink: #ffe0aa;
+  --collection-hover: #543422;
+  --collection-focus: #ffe1a0;
+}
+
+@media (max-width: 540px) {
+  .game-header-actions { flex-direction: column; align-items: flex-end; gap: 5px; }
+  .collection-link { padding-inline: 8px; font-size: .8125rem; }
+}

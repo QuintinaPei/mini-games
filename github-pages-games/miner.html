@@ -7,6 +7,7 @@
   <meta name="description" content="玉米君和小暴龙双人同屏，各放一只抓钩，一起闯 50 关。">
   <title>金脉矿工</title>
   <link rel="stylesheet" href="miner.css?v=20261216-room1">
+  <link rel="stylesheet" href="game-navigation.css">
   <script src="miner-room.js?v=20261216-room1" defer></script>
   <script src="miner.js?v=20261216-corn-face" defer></script>
 </head>
@@ -17,12 +18,14 @@
         <span class="brand-mark" aria-hidden="true"><i></i></span>
         <div><h1>金脉矿工</h1><p id="subtitle">玉米君和小暴龙 · 同屏 50 关</p></div>
       </div>
-      <nav class="header-tools" aria-label="游戏设置">
-        <a class="quiet" href="index.html" aria-label="返回小游戏合集">‹ <span>小游戏合集</span></a>
-        <a class="quiet" id="switch-mode" href="?mode=solo">单人版</a>
-        <a class="quiet room-link" id="online-mode" href="?mode=online">好友联机</a>
-        <button class="quiet" type="button" id="sound" aria-label="游戏音效" aria-pressed="false">音效关</button>
-      </nav>
+      <div class="game-header-actions">
+        <a class="collection-link" href="index.html" data-theme="miner">返回合集</a>
+        <nav class="header-tools" aria-label="游戏设置">
+          <a class="quiet" id="switch-mode" href="?mode=solo">单人版</a>
+          <a class="quiet room-link" id="online-mode" href="?mode=online">好友联机</a>
+          <button class="quiet" type="button" id="sound" aria-label="游戏音效" aria-pressed="false">音效关</button>
+        </nav>
+      </div>
     </header>
 
     <div class="layout">
