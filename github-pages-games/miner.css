@@ -45,6 +45,7 @@ h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.75rem); font-weight: 830; lette
 .header-tools { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .quiet { display: inline-grid; place-content: center; grid-auto-flow: column; gap: 5px; min-height: 39px; text-decoration: none; padding: 4px 11px; border: 1px solid var(--edge); border-radius: 8px; background: #241a15; color: var(--paper); font-size: .8rem; white-space: nowrap; }
 .quiet:hover, .quiet[aria-pressed="true"] { border-color: #8b6036; color: var(--gold); }
+.quiet.room-link { border-color: #96623b; color: #ffe0a8; background: #4a2a1b; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 252px; align-items: start; gap: 16px; }
 .machine, .panel { overflow: hidden; background: var(--panel); border: 1px solid var(--edge); border-radius: 15px; box-shadow: 0 12px 28px #0b08054a; }
 .machine { border-color: #795338; box-shadow: 0 21px 45px #0d08068c, 0 0 28px #b7692b15; }
@@ -56,6 +57,11 @@ h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.75rem); font-weight: 830; lette
 .meter small { color: var(--muted); font-size: .7em; font-weight: 550; }
 .gold-meter strong { color: #ffce77; text-shadow: 0 0 16px #ffa84a26; }
 .clock-meter.is-low strong { color: #ff947d; }
+.room-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px 13px; padding: 10px 15px; background: #35241d; border-bottom: 1px solid #5b3e2b; }
+.room-bar strong { color: #ffda9b; font-size: .9rem; }
+.room-bar.guest strong { color: #ffb47e; }
+.room-status { color: #e4c9b4; font-size: .78rem; }
+.room-bar input { grid-column: 1 / -1; min-width: 0; width: 100%; border: 1px solid #805639; border-radius: 6px; background: #241814; color: var(--paper); padding: 7px; font: inherit; font-size: .82rem; }
 .mine {
   position: relative;
   isolation: isolate;
@@ -71,6 +77,7 @@ h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.75rem); font-weight: 830; lette
 }
 #field { display: block; width: 100%; height: 100%; touch-action: manipulation; }
 .mine.playing canvas { cursor: crosshair; }
+.mine.online { aspect-ratio: 720 / 560; }
 .curtain { display: grid; position: absolute; inset: 0; place-items: center; padding: 12px; background: linear-gradient(180deg, #160e1429, #170d1178 48%, #170d1170); }
 .dialog {
   width: min(100%, 384px);
@@ -96,6 +103,7 @@ h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.75rem); font-weight: 830; lette
 .player-controls { flex: 1; min-width: 0; }
 .player-name { display: none; }
 .controls.duo .player-name { display: inline; font-size: .72rem; }
+.controls.online .player-name { display: inline; font-size: .83rem; }
 .rival .primary { background: linear-gradient(#ffc482, #f58d36); border-color: #ffab61; color: #391b18; box-shadow: inset 0 1px #ffe4c3, 0 3px #963f2f; }
 .rival .primary:enabled:hover { background: linear-gradient(#ffd19f, #ffa452); }
 .rival .primary:enabled:active { box-shadow: inset 0 1px #ffe4c3, 0 1px #963f2f; }

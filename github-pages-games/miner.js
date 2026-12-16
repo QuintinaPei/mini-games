@@ -106,9 +106,13 @@ const deeperLevels = districts.flatMap((district, districtIndex) => formations.m
 const levels = [...openingLevels, ...deeperLevels];
 const gearLimit = 8;
 const extraCutLimit = 4;
-const duo = new URLSearchParams(location.search).get('mode') !== 'solo';
-const checkpointKey = duo ? 'duo-checkpoint' : 'checkpoint';
-const bestKey = duo ? 'duo-best' : 'best';
+const requestedMode = new URLSearchParams(location.search).get('mode');
+const guestCode = new URLSearchParams(location.hash.slice(1)).get('join');
+const guest = guestCode !== null;
+const online = requestedMode === 'online' || guest;
+const duo = online || requestedMode !== 'solo';
+const checkpointKey = online ? 'online-checkpoint' : duo ? 'duo-checkpoint' : 'checkpoint';
+const bestKey = online ? 'online-best' : duo ? 'duo-best' : 'best';
 
 const byId = (id) => document.getElementById(id);
 const ui = Object.fromEntries(['mine', 'field', 'stage', 'stage-total', 'score', 'target', 'time', 'pause', 'next', 'curtain', 'dialog-kicker', 'dialog-title', 'dialog-copy', 'play', 'perks', 'reel', 'shears', 'mine-name', 'mission-copy', 'progress', 'status', 'best', 'sound', 'amber-entry', 'sand-entry'].map((id) => [id, byId(id)]));
@@ -124,7 +128,7 @@ function load(key) {
   try { return localStorage.getItem(`gold-vein.${key}`); } catch { return null; }
 }
 
-let best = Math.max(0, Number(load(bestKey)) || 0);
+let best = guest ? 0 : Math.max(0, Number(load(bestKey)) || 0);
 let soundOn = load('sound') === 'true';
 let audio;
 const state = {
@@ -143,7 +147,17 @@ function miner(name, x, side, color, prefix = '') {
 const cornMiner = miner('玉米君', duo ? 194 : width / 2, -1, '#ffd997');
 const rexMiner = duo ? miner('小暴龙', 526, 1, '#ff932e', 'rival-') : null;
 const miners = duo ? [cornMiner, rexMiner] : [cornMiner];
-let height = 455;
+const onlinePlayer = guest ? rexMiner : cornMiner;
+const roomUi = online ? Object.fromEntries(['room-role', 'room-status', 'invite', 'invite-url'].map((id) => [id, byId(id)])) : null;
+let room;
+let roomStatus = 'idle';
+let guestVisible = true;
+let round = 0;
+let lastSnapshot = 0;
+let lastSent = 0;
+let pendingAction = 0;
+const roomReady = () => !online || roomStatus === 'connected';
+let height = online ? 560 : 455;
 let originY = height * .16;
 let pixelScale = 1;
 const stage = () => levels[state.index];
@@ -182,7 +196,7 @@ function resize() {
   const rect = ui.field.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const nextHeight = rect.height * width / rect.width;
+  const nextHeight = online ? 560 : rect.height * width / rect.width;
   if (state.mode === 'playing' && Math.abs(nextHeight - height) > 30) {
     for (const player of miners) {
       if (player.hook === 'out') player.hook = 'in';
@@ -225,23 +239,28 @@ function setSound() {
 }
 
 function prepare() {
+  round++;
   Object.assign(state, { score: 0, chain: 0, elapsed: 0, remaining: stage().time, effects: [] });
   for (const player of miners) {
     const phase = player.side * .38;
     Object.assign(player, { cuts: 2 + state.extraCuts, phase, angle: Math.sin(phase) * swingLimit, hook: 'aim', length: restingLength, caught: null, cutFlash: 0, cheer: 0 });
   }
   state.items = stage().items.map(([type, x, y, start, end], id) => ({ type, x, y, start, end, id }));
+  displayStage();
+  ui.status.textContent = duo ? '共用收益和倒计时，剪绳次数各自计算' : '抓钩会自动左右摆动';
+  sync();
+}
+
+function displayStage() {
   ui['mine-name'].textContent = stage().name;
   ui['mission-copy'].textContent = stage().hint;
-  ui['amber-entry'].hidden = !state.items.some((item) => item.type === amber);
-  ui['sand-entry'].hidden = !state.items.some((item) => item.type === sand);
+  ui['amber-entry'].hidden = !stage().items.some(([type]) => type === amber);
+  ui['sand-entry'].hidden = !stage().items.some(([type]) => type === sand);
   ui.mine.style.setProperty('--cave-tint', stage().tint || '#190e1899');
   ui.progress.max = goal();
   ui.stage.textContent = String(state.index + 1).padStart(2, '0');
   ui['stage-total'].textContent = levels.length;
   ui.target.textContent = number.format(goal());
-  ui.status.textContent = duo ? '共用收益和倒计时，剪绳次数各自计算' : '抓钩会自动左右摆动';
-  sync();
 }
 
 function setMode(mode) {
@@ -254,7 +273,7 @@ function setMode(mode) {
   ui.shears.hidden = !choices.includes('extraCuts');
   ui.perks.classList.toggle('one-choice', choices.length === 1);
   const level = `第 ${ui.stage.textContent} 矿区`;
-  const instructions = duo ? '点矿洞左右两边，或用 A 和 L 分别放钩。' : '看准抓钩的方向，点矿洞或「放钩」。';
+  const instructions = online ? '两台手机各控制一只抓钩，收益和倒计时共用。' : duo ? '点矿洞左右两边，或用 A 和 L 分别放钩。' : '看准抓钩的方向，点矿洞或「放钩」。';
   const titles = {
     ready: [level, state.index ? stage().name : duo ? '双人挖矿' : '第一铲金', `${instructions}抓够 ${number.format(goal())} 金就能通关。`, state.index ? '继续挖矿' : '开始挖矿'],
     paused: [level, '歇一会儿', '回来就能接着挖。', '继续挖矿'],
@@ -269,11 +288,14 @@ function setMode(mode) {
     ui['dialog-copy'].textContent = copy;
     ui.play.textContent = button;
   }
+  ui.play.disabled = false;
+  if (online) renderRoom();
   sync();
+  if (online && !guest && roomReady()) sendSnapshot();
 }
 
 function sync() {
-  const playing = state.mode === 'playing';
+  const playing = state.mode === 'playing' && roomReady();
   const latestTime = String(Math.ceil(state.remaining));
   if (ui.time.textContent !== latestTime) {
     ui.time.textContent = latestTime;
@@ -284,17 +306,23 @@ function sync() {
   ui.progress.value = Math.min(state.score, goal());
   for (const player of miners) {
     player.cutsLabel.textContent = `×${player.cuts}`;
-    player.castButton.disabled = !playing || player.hook !== 'aim' || state.remaining <= 0;
+    player.castButton.disabled = !playing || player.hook !== 'aim' || state.remaining <= 0 || (guest && pendingAction > performance.now());
     player.castLabel.textContent = { aim: '放钩', out: '放钩中', in: '收钩中' }[player.hook];
     player.cutButton.disabled = !playing || player.cuts === 0 || !player.caught;
   }
-  ui.pause.disabled = !playing;
-  ui.next.hidden = !playing || state.score < goal();
+  ui.pause.disabled = !playing || guest;
+  ui.next.hidden = !playing || guest || state.score < goal();
   ui.next.disabled = !allReady();
   ui.mine.classList.toggle('playing', playing);
 }
 
 function start() {
+  if (!roomReady()) {
+    if (!guest && (roomStatus === 'waiting' || roomStatus === 'reconnecting')) shareInvite();
+    else connectRoom();
+    return;
+  }
+  if (guest || (online && !guestVisible)) return;
   if (state.mode === 'passed') {
     if (!availableUpgrades().length) advance();
     return;
@@ -310,7 +338,7 @@ function start() {
 }
 
 function advance(upgrade) {
-  if (state.mode !== 'passed') return;
+  if (state.mode !== 'passed' || guest || !roomReady() || (online && !guestVisible)) return;
   const choices = availableUpgrades();
   if (choices.length && !choices.includes(upgrade)) return;
   if (upgrade) state[upgrade]++;
@@ -321,8 +349,9 @@ function advance(upgrade) {
   sound([261, 0, .11, 'triangle'], [392, .08, .13, 'triangle']);
 }
 
-function castHook(player) {
+function castHook(player, aim) {
   if (state.mode !== 'playing' || player.hook !== 'aim' || state.remaining <= 0) return;
+  if (Number.isFinite(aim)) player.angle = clamp(aim, -swingLimit, swingLimit);
   player.hook = 'out';
   playerMessage(player, '抓钩已出发');
   sound([player.side === -1 ? 238 : 290, 0, .13, 'triangle']);
@@ -470,6 +499,194 @@ function traceHook(player, from, to) {
     }
   }
   return { item: hit, distance };
+}
+
+function renderRoom() {
+  const status = {
+    idle: '创建好友房后，就能分享邀请链接。',
+    connecting: guest ? '正在加入房间…' : '正在创建房间…',
+    waiting: '房间已建立，等待好友加入。',
+    connected: guestVisible ? '两位矿工已连接' : '好友暂时离开了游戏',
+    reconnecting: guest ? '连接中断，正在重连…' : '连接中断，等好友回来。',
+    missing: '房主还没在线。请房主打开好友房后再试。',
+    full: '这间房已有一位好友。请房主重新创建房间。',
+    invalid: '邀请链接有误，请让房主重新分享。',
+    unreachable: '联机暂时失败。可以换个网络，或用系统浏览器重试。',
+  };
+  roomUi['room-status'].textContent = status[roomStatus];
+  roomUi.invite.hidden = guest || roomStatus !== 'connected';
+
+  if (!roomReady()) {
+    ui.curtain.hidden = false;
+    ui.perks.hidden = true;
+    ui['dialog-kicker'].textContent = guest ? '小暴龙' : '玉米君';
+    ui['dialog-title'].textContent = guest ? '加入好友房' : '好友联机';
+    ui['dialog-copy'].textContent = status[roomStatus];
+    ui.play.hidden = roomStatus === 'invalid';
+    ui.play.disabled = roomStatus === 'connecting' || (guest && roomStatus === 'reconnecting');
+    const inviteReady = !guest && (roomStatus === 'waiting' || roomStatus === 'reconnecting');
+    ui.play.textContent = inviteReady ? '分享邀请链接' : roomStatus === 'idle' ? '创建好友房' : ui.play.disabled ? '连接中…' : '重新连接';
+    return;
+  }
+
+  if (guest) {
+    ui.play.hidden = true;
+    ui.perks.hidden = true;
+    if (state.mode === 'ready' || state.mode === 'paused') ui['dialog-copy'].textContent = '你控制小暴龙，等房主开始。';
+    if (state.mode === 'passed' || state.mode === 'failed' || state.mode === 'finished') ui['dialog-copy'].textContent += ' 等房主继续。';
+  } else if (!guestVisible) {
+    ui.play.disabled = true;
+    ui.reel.disabled = true;
+    ui.shears.disabled = true;
+    ui['dialog-copy'].textContent = '等好友回到游戏后继续。';
+  } else {
+    ui.reel.disabled = false;
+    ui.shears.disabled = false;
+  }
+}
+
+function connectRoom() {
+  if (!online || ['connecting', 'waiting', 'connected', 'reconnecting', 'invalid'].includes(roomStatus)) return;
+  if (!room) {
+    const code = guest ? guestCode : minerRooms.sessionCode('gold-vein.host-room');
+    room = new minerRooms.Room({ code, guest, onStatus: setRoomStatus, onMessage: roomMessage });
+  }
+  room.connect();
+}
+
+function setRoomStatus(status) {
+  roomStatus = status;
+  pendingAction = 0;
+  if (!guest && state.mode === 'playing' && !roomReady()) setMode('paused');
+  else setMode(state.mode);
+  if (guest && status === 'connected') room.send({ type: 'presence', visible: !document.hidden });
+}
+
+async function shareInvite() {
+  if (guest || !room) return;
+  const invite = new URL(location.href);
+  if (invite.protocol === 'file:') {
+    roomUi['room-status'].textContent = '发布到 GitHub Pages 后，可以分享给其他手机。';
+    return;
+  }
+  invite.search = '?mode=online';
+  invite.hash = new URLSearchParams({ join: room.code }).toString();
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: '一起玩金脉矿工', url: invite.href });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(invite.href);
+    roomUi['room-status'].textContent = '链接已复制，可以发给好友。';
+  } catch {
+    const field = roomUi['invite-url'];
+    field.hidden = false;
+    field.value = invite.href;
+    field.focus();
+    field.select();
+  }
+}
+
+function roomMessage(message) {
+  if (guest) {
+    if (message.type === 'state') receiveSnapshot(message);
+    return;
+  }
+  if (message.type === 'presence' && typeof message.visible === 'boolean') {
+    guestVisible = message.visible;
+    setMode(!guestVisible && state.mode === 'playing' ? 'paused' : state.mode);
+    return;
+  }
+  if (message.round !== round || !roomReady() || !guestVisible) return;
+  if (message.type === 'cast' && Number.isFinite(message.aim) && Math.abs(message.aim) <= swingLimit) castHook(rexMiner, message.aim);
+  if (message.type === 'cut') cutLine(rexMiner);
+}
+
+function sendSnapshot() {
+  if (!room?.admitted) return;
+  lastSent = performance.now();
+  room.send({
+    type: 'state', round, index: state.index, mode: state.mode, score: state.score,
+    remaining: state.remaining, elapsed: state.elapsed, gears: state.gears, extraCuts: state.extraCuts,
+    best, bank: state.bank, status: ui.status.textContent, effects: state.effects,
+    items: state.items.map(({ id }) => id),
+    hooks: miners.map(({ angle, phase, hook, length, caught, cuts, cutFlash, cheer }) => ({ angle, phase, hook, length, caught: caught?.id ?? null, cuts, cutFlash, cheer })),
+  });
+}
+
+function receiveSnapshot(message) {
+  const { index, mode, hooks, items, effects } = message;
+  if (!Number.isInteger(index) || !levels[index] || !['ready', 'playing', 'paused', 'passed', 'failed', 'finished'].includes(mode)) return;
+  if (!Array.isArray(hooks) || hooks.length !== 2 || !Array.isArray(items) || !Array.isArray(effects)) return;
+  const changed = index !== state.index || message.round !== round;
+  const previousMode = state.mode;
+  const previousScore = state.score;
+  const source = levels[index].items;
+  const decodeOre = (id) => {
+    if (!Number.isInteger(id) || !source[id]) return null;
+    const [type, x, y, start, end] = source[id];
+    return { type, x, y, start, end, id };
+  };
+  const { score, remaining, elapsed, gears, extraCuts, bank } = message;
+  Object.assign(state, { index, score, remaining, elapsed, gears, extraCuts, bank, effects: effects.slice(0, 18) });
+  state.items = items.map(decodeOre).filter(Boolean);
+  round = message.round;
+  best = message.best;
+  lastSnapshot = performance.now();
+  for (let index = 0; index < miners.length; index++) {
+    const { angle, phase, hook, length, caught, cuts, cutFlash, cheer } = hooks[index];
+    Object.assign(miners[index], { angle, phase, hook, length, caught: decodeOre(caught), cuts, cutFlash, cheer });
+  }
+  if (rexMiner.hook !== 'aim' || changed) pendingAction = 0;
+  if (ui.status.textContent !== message.status) ui.status.textContent = message.status;
+  if (changed) displayStage();
+  if (changed || mode !== previousMode) setMode(mode);
+  else sync();
+  if (!changed && score > previousScore) sound([523, 0, .1, 'triangle'], [659, .07, .12]);
+}
+
+function playerAction(player, action) {
+  if (!roomReady() || state.mode !== 'playing') return;
+  if (online && player !== onlinePlayer) return;
+  if (!guest) {
+    if (action === 'cast') castHook(player);
+    else cutLine(player);
+    return;
+  }
+  if (action === 'cast') {
+    if (player.castButton.disabled) return;
+    if (room.send({ type: 'cast', round, aim: player.angle })) {
+      pendingAction = performance.now() + 420;
+      sound([290, 0, .13, 'triangle']);
+    }
+  } else if (!player.cutButton.disabled) {
+    room.send({ type: 'cut', round });
+  }
+  sync();
+}
+
+function projectGuest(dt, now) {
+  if (!roomReady() || state.mode !== 'playing' || now - lastSnapshot > 250) return;
+  state.elapsed += dt;
+  state.remaining = Math.max(0, state.remaining - dt);
+  const speed = 1.37 + Math.min(state.index, 18) * .065;
+  for (const player of miners) {
+    if (player.hook === 'aim') {
+      player.phase += dt * speed;
+      player.angle = Math.sin(player.phase) * swingLimit;
+    } else if (player.hook === 'out') {
+      player.length += dt * 845;
+    } else {
+      const returnSpeed = player.caught ? ores[player.caught.type].speed * (1 + state.gears * .16) : 800;
+      player.length = Math.max(restingLength, player.length - dt * returnSpeed);
+    }
+    player.cheer = Math.max(0, player.cheer - dt);
+  }
+  for (const effect of state.effects) effect.age = Math.min(.89, effect.age + dt);
 }
 
 function polygon(points, fill, outline, line = 1) {
@@ -1007,21 +1224,22 @@ function bindAction(button, action) {
 }
 
 for (const player of miners) {
-  bindAction(player.castButton, () => castHook(player));
-  bindAction(player.cutButton, () => cutLine(player));
+  bindAction(player.castButton, () => playerAction(player, 'cast'));
+  bindAction(player.cutButton, () => playerAction(player, 'cut'));
 }
 ui.field.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   const rect = ui.field.getBoundingClientRect();
-  const player = duo && event.clientX >= rect.left + rect.width / 2 ? rexMiner : cornMiner;
-  castHook(player);
+  const player = online ? onlinePlayer : duo && event.clientX >= rect.left + rect.width / 2 ? rexMiner : cornMiner;
+  playerAction(player, 'cast');
 });
 ui.pause.addEventListener('click', () => {
+  if (guest || !roomReady()) return;
   setMode('paused');
   ui.play.focus({ preventScroll: true });
 });
 ui.next.addEventListener('click', () => {
-  if (state.mode === 'playing' && state.score >= goal() && allReady()) finish();
+  if (!guest && roomReady() && state.mode === 'playing' && state.score >= goal() && allReady()) finish();
 });
 ui.sound.addEventListener('click', () => {
   soundOn = !soundOn;
@@ -1031,29 +1249,49 @@ ui.sound.addEventListener('click', () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && state.mode === 'playing') setMode('paused');
+  if (guest) {
+    room?.send({ type: 'presence', visible: !document.hidden });
+  } else if (document.hidden && state.mode === 'playing') {
+    setMode('paused');
+  }
 });
 window.addEventListener('keydown', (event) => {
   const onControl = event.target.closest?.('button, a');
   if (event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
-  if (event.code === 'Space' && (!onControl || onControl === cornMiner.castButton)) {
+  const mainPlayer = online ? onlinePlayer : cornMiner;
+  if (event.code === 'Space' && (!onControl || onControl === mainPlayer.castButton)) {
     event.preventDefault();
-    if (state.mode === 'playing') castHook(cornMiner);
+    if (state.mode === 'playing') playerAction(mainPlayer, 'cast');
     else if (!ui.play.hidden) start();
   }
-  if (event.code === 'KeyA') castHook(cornMiner);
-  if (event.code === 'KeyS' || event.code === 'KeyX') cutLine(cornMiner);
-  if (duo && event.code === 'KeyL') castHook(rexMiner);
-  if (duo && event.code === 'KeyK') cutLine(rexMiner);
-  if (event.code === 'Escape' && ['playing', 'paused'].includes(state.mode)) {
+  if (event.code === 'KeyA') playerAction(cornMiner, 'cast');
+  if (event.code === 'KeyS' || event.code === 'KeyX') playerAction(cornMiner, 'cut');
+  if (duo && event.code === 'KeyL') playerAction(rexMiner, 'cast');
+  if (duo && event.code === 'KeyK') playerAction(rexMiner, 'cut');
+  if (!guest && event.code === 'Escape' && ['playing', 'paused'].includes(state.mode)) {
     if (state.mode === 'paused') start();
     else ui.pause.click();
   }
 });
 
-byId('controls').classList.toggle('duo', duo);
-byId('rival-controls').hidden = !duo;
-if (!duo) {
+byId('controls').classList.toggle('duo', duo && !online);
+byId('controls').classList.toggle('online', online);
+byId('rival-controls').hidden = !duo || (online && !guest);
+byId('corn-controls').hidden = guest;
+ui.pause.hidden = guest;
+if (online) {
+  ui.mine.classList.add('online');
+  byId('room-bar').hidden = false;
+  byId('room-bar').classList.toggle('guest', guest);
+  roomUi['room-role'].textContent = guest ? '你是小暴龙 · 好友' : '你是玉米君 · 房主';
+  roomUi.invite.addEventListener('click', shareInvite);
+  byId('online-mode').href = 'miner.html';
+  byId('online-mode').textContent = '同屏版';
+  byId('subtitle').textContent = '玉米君和小暴龙 · 好友联机';
+  ui.field.setAttribute('aria-label', `好友联机矿洞。你控制${onlinePlayer.name}，点击矿洞或按空格放钩。`);
+  onlinePlayer.cutButton.title = guest ? '按 K 剪绳' : '按 S 剪绳';
+  byId('shears').querySelector('span').textContent = '以后每关两人各多剪 1 次';
+} else if (!duo) {
   byId('switch-mode').href = 'miner.html';
   byId('switch-mode').textContent = '双人版';
   byId('subtitle').textContent = '和玉米君一起闯 50 关';
@@ -1065,19 +1303,25 @@ if (!duo) {
   byId('shears').querySelector('span').textContent = '以后每关两人各多剪 1 次';
 }
 
-const clearedScore = restoreCheckpoint();
+const clearedScore = !guest && restoreCheckpoint();
 prepare();
 if (clearedScore) state.score = clearedScore;
 setMode(clearedScore ? 'passed' : 'ready');
 setSound();
 new ResizeObserver(resize).observe(ui.mine);
+if (guest) connectRoom();
 let previousTime = performance.now();
 let previousMode;
+let drawnSnapshot;
 function frame(now) {
-  update(clamp((now - previousTime) / 1000, 0, .05));
+  const dt = clamp((now - previousTime) / 1000, 0, .05);
+  if (guest) projectGuest(dt, now);
+  else update(dt);
   previousTime = now;
-  if (state.mode === 'playing' || state.mode !== previousMode) draw();
+  if (state.mode === 'playing' || state.mode !== previousMode || drawnSnapshot !== lastSnapshot) draw();
+  if (online && !guest && roomReady() && now - lastSent > (state.mode === 'playing' ? 65 : 800)) sendSnapshot();
   previousMode = state.mode;
+  drawnSnapshot = lastSnapshot;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

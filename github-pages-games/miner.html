@@ -6,8 +6,9 @@
   <meta name="theme-color" content="#181310">
   <meta name="description" content="玉米君和小暴龙双人同屏，各放一只抓钩，一起闯 50 关。">
   <title>金脉矿工</title>
-  <link rel="stylesheet" href="miner.css?v=20261216-orange">
-  <script src="miner.js?v=20261216-orange" defer></script>
+  <link rel="stylesheet" href="miner.css?v=20261216-room1">
+  <script src="miner-room.js?v=20261216-room1" defer></script>
+  <script src="miner.js?v=20261216-room1" defer></script>
 </head>
 <body>
   <main class="app">
@@ -19,12 +20,18 @@
       <nav class="header-tools" aria-label="游戏设置">
         <a class="quiet" href="index.html" aria-label="返回小游戏合集">‹ <span>小游戏合集</span></a>
         <a class="quiet" id="switch-mode" href="?mode=solo">单人版</a>
+        <a class="quiet room-link" id="online-mode" href="?mode=online">好友联机</a>
         <button class="quiet" type="button" id="sound" aria-label="游戏音效" aria-pressed="false">音效关</button>
       </nav>
     </header>
 
     <div class="layout">
       <section class="machine" aria-label="抓矿游戏">
+        <div class="room-bar" id="room-bar" hidden>
+          <div><strong id="room-role"></strong><div class="room-status" id="room-status" role="status"></div></div>
+          <button class="quiet" id="invite" type="button" hidden>分享邀请</button>
+          <input id="invite-url" aria-label="好友邀请链接" readonly hidden>
+        </div>
         <div class="hud">
           <div class="meter"><span>矿区</span><strong><b id="stage">01</b><small> / <b id="stage-total">50</b></small></strong></div>
           <div class="meter gold-meter"><span>本关收益</span><strong><b id="score">0</b><small> / <b id="target">260</b></small></strong></div>
@@ -47,7 +54,7 @@
           </div>
         </div>
         <div class="controls" id="controls">
-          <div class="player-controls">
+          <div class="player-controls" id="corn-controls">
             <button class="button primary cast" type="button" id="cast" disabled><span class="player-name">玉米君</span><span id="cast-label">放钩</span><kbd id="corn-key">A</kbd></button>
             <button class="button secondary" type="button" id="cut" aria-label="玉米君剪绳" disabled>剪绳 <span id="cuts">×2</span></button>
           </div>
