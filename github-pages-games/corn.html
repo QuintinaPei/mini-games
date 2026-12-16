@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8efd4">
+  <meta name="description" content="赶集自己挑订单。收割作物赚分，三单收摊，或挑战最后一张番茄加急单。">
+  <title>玉米熟了</title>
+  <link rel="stylesheet" href="harvest.css">
+  <script src="crop-art.js" defer></script>
+  <script src="harvest.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div class="title-group">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="corn"><i class="cob"></i><i class="leaf left"></i><i class="leaf right"></i></span>
+        </div>
+        <div>
+          <h1>玉米熟了</h1>
+          <p>挑订单，收作物，赶一趟集。</p>
+        </div>
+      </div>
+      <button class="sound" id="sound" type="button" aria-label="音效" aria-pressed="false"><span aria-hidden="true">♪</span> 音效 <span id="sound-state" aria-hidden="true">关</span></button>
+    </header>
+
+    <div class="layout">
+      <section class="field" aria-label="收割田">
+        <div class="field-bar">
+          <div class="clock">
+            <span>剩余时间</span>
+            <span class="seconds"><time id="time" datetime="PT25S">25</time> 秒</span>
+          </div>
+          <progress class="time-track" id="time-track" max="25000" value="25000" aria-label="剩余时间"></progress>
+          <button type="button" class="main-action" id="main-action">开始收割</button>
+        </div>
+
+        <div class="order-bar" aria-label="订单进度">
+          <strong id="order-number">第 1 单 · 玉米</strong>
+          <div class="order-targets" id="order-targets">
+            <span class="order-target">玉米 0 / 5</span>
+          </div>
+        </div>
+
+        <div class="field-stage">
+          <div class="plots" id="plots" aria-label="九块菜地"></div>
+          <canvas class="harvest-trail" id="harvest-trail" aria-hidden="true" hidden></canvas>
+          <div class="chain-reward" id="chain-reward" aria-hidden="true"></div>
+          <div class="overlay" id="overlay" hidden>
+            <div class="message">
+              <h2 id="message-title"></h2>
+              <p id="message-detail"></p>
+              <div class="market-choices" id="market-choices" hidden></div>
+              <button type="button" class="main-action" id="message-action"></button>
+            </div>
+          </div>
+        </div>
+
+        <button class="basket-button" id="basket" type="button" data-charged="false" disabled>
+          <span class="basket-icon" aria-hidden="true"></span>
+          <strong>丰收篮</strong>
+          <span id="basket-status">连划 3 格充能</span>
+        </button>
+
+        <div class="stats">
+          <div class="metric">
+            <span id="score-label">本轮得分</span>
+            <output id="score" aria-labelledby="score-label" aria-live="off">0</output>
+          </div>
+          <div class="metric">
+            <span id="streak-label">连续收割</span>
+            <output id="streak" aria-labelledby="streak-label" aria-live="off">0</output>
+          </div>
+          <div class="metric">
+            <span id="best-label">最高结算分</span>
+            <output id="best" aria-labelledby="best-label" aria-live="off">0</output>
+          </div>
+        </div>
+        <div class="field-tools">
+          <button class="achievement-button" id="level-button" type="button" aria-haspopup="dialog">
+            <span>订单与作物</span><span id="level-count">1 / 6</span>
+          </button>
+          <button class="achievement-button" id="achievement-button" type="button" aria-haspopup="dialog">
+            <span><i class="kernel" aria-hidden="true"></i> 成就册</span><span id="achievement-count">0 / 8</span>
+          </button>
+        </div>
+      </section>
+
+      <aside class="field-guide" aria-labelledby="rules-title">
+        <figure>
+          <img src="cornfield.jpg" alt="盛着金黄玉米的编织篮，旁边是夕阳下的玉米田和红色谷仓" width="1120" height="840">
+        </figure>
+        <div class="rules">
+          <h2 id="rules-title">收割规则</h2>
+          <ul>
+            <li><span class="rule-dot golden" aria-hidden="true"></span><span id="crop-hint">紫玉米也算进玉米订单，收下能得双倍基础分。</span></li>
+            <li><span class="rule-dot green" aria-hidden="true"></span><span><strong>交单后自己选</strong>，稳妥单时间更宽裕，加急单交付奖励更高。</span></li>
+            <li><span class="rule-dot orange" aria-hidden="true"></span><span><strong>丰收篮</strong>，一笔连 3 格或点收 6 格即可充能，使用时收走田里所有成熟作物。</span></li>
+          </ul>
+          <p class="keyboard-note">也可按数字键 <kbd>1</kbd>–<kbd>9</kbd> 收割。</p>
+        </div>
+      </aside>
+    </div>
+
+    <template id="plot-template">
+      <button class="plot" type="button" aria-disabled="true">
+        <span class="plot-key" aria-hidden="true"></span>
+        <canvas class="plant" width="172" height="176" aria-hidden="true"></canvas>
+        <span class="plot-label" aria-hidden="true"></span>
+        <span class="plot-feedback" aria-hidden="true"></span>
+      </button>
+    </template>
+    <dialog class="achievement-dialog" id="achievement-dialog" aria-labelledby="achievement-title">
+      <div class="achievement-heading">
+        <h2 id="achievement-title">成就册</h2>
+        <form method="dialog"><button class="dialog-close" type="submit" autofocus>关闭</button></form>
+      </div>
+      <ul class="achievement-list" id="achievement-list"></ul>
+    </dialog>
+    <dialog class="achievement-dialog" id="level-dialog" aria-labelledby="level-title">
+      <div class="achievement-heading">
+        <h2 id="level-title">订单与作物</h2>
+        <form method="dialog"><button class="dialog-close" type="submit" autofocus>关闭</button></form>
+      </div>
+      <div class="level-list" id="level-list"></div>
+    </dialog>
+    <div class="achievement-toast" id="achievement-toast" role="status"></div>
+    <div class="sr-only" role="status" id="announcement"></div>
+  </main>
+</body>
+</html>
