@@ -158,9 +158,10 @@ const cornMiner = miner('玉米君', duo ? 194 : width / 2, -1, '#ffd997');
 const rexMiner = duo ? miner('小暴龙', 526, 1, '#ff932e', 'rival-') : null;
 const miners = duo ? [cornMiner, rexMiner] : [cornMiner];
 const onlinePlayer = guest ? rexMiner : cornMiner;
-const roomUi = online ? Object.fromEntries(['room-role', 'room-status', 'invite', 'invite-url', 'invite-note'].map((id) => [id, byId(id)])) : null;
+const roomUi = online ? Object.fromEntries(['room-role', 'room-status', 'invite', 'invite-dialog', 'invite-url', 'invite-note', 'invite-copy', 'invite-public', 'invite-close'].map((id) => [id, byId(id)])) : null;
 const hostRoomKey = 'gold-vein.active-host-room-v2';
 let room;
+let inviteCopyAttempt = 0;
 let roomStatus = 'idle';
 let guestVisible = true;
 let round = Date.now();
@@ -337,7 +338,7 @@ function sync() {
 
 function start() {
   if (!roomReady()) {
-    if (!guest && (roomStatus === 'waiting' || roomStatus === 'reconnecting')) shareInvite();
+    if (!guest && (roomStatus === 'waiting' || roomStatus === 'reconnecting')) showInvite();
     else connectRoom();
     return;
   }
@@ -567,6 +568,10 @@ function renderRoom() {
 
 function connectRoom() {
   if (!online || ['connecting', 'waiting', 'connected', 'reconnecting', 'invalid'].includes(roomStatus)) return;
+  if (location.protocol === 'file:' && !guest) {
+    showInvite();
+    return;
+  }
   if (!room) {
     const code = guest ? guestCode : minerRooms.sessionCode('gold-vein.host-room-v2');
     room = makeRoom(code);
@@ -613,40 +618,63 @@ function setRoomStatus(status) {
   if (guest && status === 'connected') room.send({ type: 'presence', visible: !document.hidden });
 }
 
-async function shareInvite() {
-  if (guest || !room) return;
-  const invite = new URL(location.href);
-  if (invite.protocol === 'file:') {
-    roomUi['room-status'].textContent = '发布到 GitHub Pages 后，可以分享给其他手机。';
-    return;
-  }
-  invite.search = new URLSearchParams({ mode: 'online', room: room.code }).toString();
-  if (!usesRelay) invite.searchParams.set('transport', 'direct');
-  invite.hash = '';
-  room.invited = true;
-  rememberHostRoom();
+function showInvite() {
+  const local = location.protocol === 'file:';
+  if (guest || (!local && !room)) return;
+  const dialog = roomUi['invite-dialog'];
   const field = roomUi['invite-url'];
   const note = roomUi['invite-note'];
-  try {
-    await navigator.clipboard.writeText(invite.href);
-    field.hidden = true;
-    note.textContent = '已复制。切到微信聊天粘贴发送，再回来等好友。';
-  } catch {
-    field.hidden = false;
+  field.hidden = local;
+  roomUi['invite-copy'].hidden = local;
+  roomUi['invite-public'].hidden = !local;
+  roomUi['invite-close'].textContent = local ? '关闭' : '返回房间';
+  if (local) {
+    note.textContent = '打开 GitHub 公开版创建好友房，就能生成朋友可以打开的链接。';
+  } else {
+    const invite = new URL(location.href);
+    invite.search = new URLSearchParams({ mode: 'online', room: room.code }).toString();
+    if (!usesRelay) invite.searchParams.set('transport', 'direct');
+    invite.hash = '';
     field.value = invite.href;
-    field.focus({ preventScroll: true });
-    field.select();
-    field.setSelectionRange(0, field.value.length);
-    let copied = false;
-    try { copied = document.execCommand('copy'); } catch { /* Keep the link selected for manual copy. */ }
-    if (copied) {
-      field.blur();
-      note.textContent = '已复制。切到微信聊天粘贴发送，再回来等好友。';
-    } else {
-      note.textContent = '长按上面的链接，选择「复制」，再到微信聊天粘贴发送。';
+    note.textContent = '长按上方链接也可手动复制。复制后到微信聊天粘贴发送。';
+    room.invited = true;
+    rememberHostRoom();
+  }
+  if (!dialog.hasAttribute('open')) {
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else {
+      dialog.setAttribute('data-fallback', '');
+      dialog.setAttribute('open', '');
+      roomUi['invite-close'].focus();
     }
   }
-  note.hidden = false;
+  if (!local) copyInvitation();
+}
+
+async function copyInvitation() {
+  const dialog = roomUi['invite-dialog'];
+  const field = roomUi['invite-url'];
+  const note = roomUi['invite-note'];
+  const attempt = ++inviteCopyAttempt;
+  const isCurrent = () => attempt === inviteCopyAttempt && dialog.hasAttribute('open');
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(field.value);
+    copied = true;
+  } catch { /* Try selecting the visible link for browsers with limited clipboard access. */ }
+  if (!isCurrent()) return;
+  if (!copied) {
+    field.focus({ preventScroll: true });
+    field.select();
+    try { copied = document.execCommand('copy'); } catch { /* Keep the link selected for manual copy. */ }
+  }
+  note.textContent = copied ? '链接已复制。切到微信聊天粘贴发送，再回来等好友。' : '长按上面的链接选择「复制」，再到微信聊天粘贴发送。';
+}
+
+function closeInvite() {
+  const dialog = roomUi['invite-dialog'];
+  if (typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
 }
 
 function roomMessage(message) {
@@ -1332,6 +1360,10 @@ window.addEventListener('pageshow', (event) => {
   if (event.persisted) room?.wake();
 });
 window.addEventListener('keydown', (event) => {
+  if (roomUi?.['invite-dialog'].hasAttribute('open')) {
+    if (event.code === 'Escape' && roomUi['invite-dialog'].hasAttribute('data-fallback')) closeInvite();
+    return;
+  }
   const onControl = event.target.closest?.('button, a');
   if (event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
   const mainPlayer = online ? onlinePlayer : cornMiner;
@@ -1360,7 +1392,9 @@ if (online) {
   byId('room-bar').hidden = false;
   byId('room-bar').classList.toggle('guest', guest);
   roomUi['room-role'].textContent = guest ? '你是小暴龙 · 好友' : '你是玉米君 · 房主';
-  roomUi.invite.addEventListener('click', shareInvite);
+  roomUi.invite.addEventListener('click', showInvite);
+  roomUi['invite-copy'].addEventListener('click', copyInvitation);
+  roomUi['invite-close'].addEventListener('click', closeInvite);
   byId('online-mode').href = 'miner.html';
   byId('online-mode').textContent = '同屏版';
   byId('subtitle').textContent = '玉米君和小暴龙 · 好友联机';

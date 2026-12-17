@@ -62,8 +62,29 @@ h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.75rem); font-weight: 830; lette
 .room-bar strong { color: #ffda9b; font-size: .9rem; }
 .room-bar.guest strong { color: #ffb47e; }
 .room-status { color: #e4c9b4; font-size: .78rem; }
-.room-bar input { grid-column: 1 / -1; min-width: 0; width: 100%; border: 1px solid #805639; border-radius: 6px; background: #241814; color: var(--paper); padding: 7px; font: inherit; font-size: .82rem; }
-.invite-note { grid-column: 1 / -1; margin: 0; color: #ffda9b; font-size: .8rem; }
+.invite-dialog:not([open]) { display: none; }
+.invite-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: min(420px, calc(100% - 30px));
+  max-height: calc(100% - 30px);
+  height: fit-content;
+  margin: auto;
+  padding: 19px;
+  border: 1px solid #ad8051;
+  border-radius: 14px;
+  background: #33241d;
+  color: var(--paper);
+  box-shadow: 0 12px 40px #160c09a6;
+}
+.invite-dialog::backdrop { background: #1a100dc4; }
+.invite-dialog[data-fallback] { box-shadow: 0 0 0 100vmax #1a100dc4; }
+.invite-dialog h2 { margin: 0 0 10px; font-size: 1.2rem; }
+.invite-dialog textarea { display: block; width: 100%; padding: 8px 10px; resize: none; border: 1px solid #805639; border-radius: 7px; background: #241814; color: var(--paper); font: inherit; line-height: 1.35; }
+.invite-note { margin: 10px 0 14px; color: #ffda9b; font-size: .875rem; }
+.invite-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.invite-actions .primary { flex: 1; text-decoration: none; }
 .mine {
   position: relative;
   isolation: isolate;
