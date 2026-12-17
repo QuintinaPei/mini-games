@@ -106,8 +106,12 @@ const deeperLevels = districts.flatMap((district, districtIndex) => formations.m
 const levels = [...openingLevels, ...deeperLevels];
 const gearLimit = 8;
 const extraCutLimit = 4;
-const requestedMode = new URLSearchParams(location.search).get('mode');
-const guestCode = new URLSearchParams(location.hash.slice(1)).get('join');
+const parameters = new URLSearchParams(location.search);
+const requestedMode = parameters.get('mode');
+const relayCode = parameters.get('room');
+const legacyCode = new URLSearchParams(location.hash.slice(1)).get('join');
+const guestCode = relayCode ?? legacyCode;
+let usesRelay = parameters.get('transport') !== 'direct' && (relayCode !== null || legacyCode === null);
 const guest = guestCode !== null;
 const online = requestedMode === 'online' || guest;
 const duo = online || requestedMode !== 'solo';
@@ -273,9 +277,9 @@ function setMode(mode) {
   ui.shears.hidden = !choices.includes('extraCuts');
   ui.perks.classList.toggle('one-choice', choices.length === 1);
   const level = `第 ${ui.stage.textContent} 矿区`;
-  const instructions = online ? '两台手机各控制一只抓钩，收益和倒计时共用。' : duo ? '点矿洞左右两边，或用 A 和 L 分别放钩。' : '看准抓钩的方向，点矿洞或「放钩」。';
+  const instructions = online ? '两台手机各控制一只抓钩，收益和倒计时共用。' : duo ? '同一台设备上，点矿洞两边或按 A 和 L 分别放钩。' : '看准抓钩的方向，点矿洞或「放钩」。';
   const titles = {
-    ready: [level, state.index ? stage().name : duo ? '双人挖矿' : '第一铲金', `${instructions}抓够 ${number.format(goal())} 金就能通关。`, state.index ? '继续挖矿' : '开始挖矿'],
+    ready: [level, state.index ? stage().name : online ? '双人挖矿' : duo ? '同屏双人' : '第一铲金', `${instructions}抓够 ${number.format(goal())} 金就能通关。`, state.index ? '继续挖矿' : duo && !online ? '开始同屏' : '开始挖矿'],
     paused: [level, '歇一会儿', '回来就能接着挖。', '继续挖矿'],
     passed: [`${level} · 已达标`, '矿区拿下！', `本关赚了 ${number.format(state.score)} 金。${choices.length ? '选一项升级，再进下一关。' : ''}`, '下一关'],
     failed: [level, '还差一点', `本关赚了 ${number.format(state.score)} 金，距离目标还差 ${number.format(goal() - state.score)} 金。`, '重试本关'],
@@ -289,6 +293,7 @@ function setMode(mode) {
     ui.play.textContent = button;
   }
   ui.play.disabled = false;
+  byId('room-shortcut').hidden = mode !== 'ready' || online || !duo;
   if (online) renderRoom();
   sync();
   if (online && !guest && roomReady()) sendSnapshot();
@@ -509,7 +514,7 @@ function renderRoom() {
     connected: guestVisible ? '两位矿工已连接' : '好友暂时离开了游戏',
     reconnecting: guest ? '连接中断，正在重连…' : '连接中断，等好友回来。',
     missing: '房主还没在线。请房主打开好友房后再试。',
-    full: '这间房已有一位好友。请房主重新创建房间。',
+    full: usesRelay ? '好友席已被占用。换了浏览器的话，关闭原页面后稍等片刻。' : '旧房间已有一位好友，请房主分享新的邀请。',
     invalid: '邀请链接有误，请让房主重新分享。',
     unreachable: '联机暂时失败。可以换个网络，或用系统浏览器重试。',
   };
@@ -548,13 +553,22 @@ function renderRoom() {
 function connectRoom() {
   if (!online || ['connecting', 'waiting', 'connected', 'reconnecting', 'invalid'].includes(roomStatus)) return;
   if (!room) {
-    const code = guest ? guestCode : minerRooms.sessionCode('gold-vein.host-room');
-    room = new minerRooms.Room({ code, guest, onStatus: setRoomStatus, onMessage: roomMessage });
+    const code = guest ? guestCode : minerRooms.sessionCode('gold-vein.relay-host-room');
+    const Transport = usesRelay ? minerRooms.RelayRoom : minerRooms.Room;
+    room = new Transport({ code, guest, onStatus: setRoomStatus, onMessage: roomMessage });
   }
   room.connect();
 }
 
 function setRoomStatus(status) {
+  if (!guest && usesRelay && status === 'unreachable' && room.needsOpen && !room.hadConnection) {
+    room.close();
+    room = null;
+    usesRelay = false;
+    roomStatus = 'idle';
+    connectRoom();
+    return;
+  }
   roomStatus = status;
   pendingAction = 0;
   if (!guest && state.mode === 'playing' && !roomReady()) setMode('paused');
@@ -569,8 +583,9 @@ async function shareInvite() {
     roomUi['room-status'].textContent = '发布到 GitHub Pages 后，可以分享给其他手机。';
     return;
   }
-  invite.search = '?mode=online';
-  invite.hash = new URLSearchParams({ join: room.code }).toString();
+  invite.search = new URLSearchParams({ mode: 'online', room: room.code }).toString();
+  if (!usesRelay) invite.searchParams.set('transport', 'direct');
+  invite.hash = '';
   if (navigator.share) {
     try {
       await navigator.share({ title: '一起玩金脉矿工', url: invite.href });
@@ -670,7 +685,7 @@ function playerAction(player, action) {
 }
 
 function projectGuest(dt, now) {
-  if (!roomReady() || state.mode !== 'playing' || now - lastSnapshot > 250) return;
+  if (!roomReady() || state.mode !== 'playing' || now - lastSnapshot > (usesRelay ? 520 : 250)) return;
   state.elapsed += dt;
   state.remaining = Math.max(0, state.remaining - dt);
   const speed = 1.37 + Math.min(state.index, 18) * .065;

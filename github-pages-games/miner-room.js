@@ -3,6 +3,7 @@
 const minerRooms = (() => {
   const protocol = 'gold-vein-1';
   const validCode = /^[a-f0-9]{32}$/;
+  const relayOrigin = 'https://gold-vein-room-relay.quintpei.chatgpt.site';
   let loadingLibrary;
 
   function randomCode() {
@@ -200,5 +201,181 @@ const minerRooms = (() => {
     }
   }
 
-  return { Room, sessionCode, validCode };
+  class RelayRoom {
+    constructor({ code, guest, onStatus, onMessage, endpoint = relayOrigin }) {
+      this.code = code;
+      this.guest = guest;
+      this.onStatus = onStatus;
+      this.onMessage = onMessage;
+      this.url = `${endpoint}/room/${code}`;
+      this.token = sessionCode(`gold-vein.relay.${guest ? 'guest' : 'host'}.${code}`);
+      this.session = randomCode();
+      this.version = -1;
+      this.pendingInputs = [];
+      this.inputId = 0;
+      this.receivedId = 0;
+      this.admitted = false;
+      this.hadConnection = false;
+      this.partner = null;
+      this.failed = 0;
+      this.generation = 0;
+    }
+
+    setStatus(status) {
+      this.admitted = status === 'connected';
+      this.hadConnection ||= this.admitted;
+      if (this.status === status) return;
+      this.status = status;
+      this.onStatus(status);
+    }
+
+    connect() {
+      this.close();
+      if (!validCode.test(this.code)) {
+        this.setStatus('invalid');
+        return;
+      }
+      this.failed = 0;
+      this.needsOpen = !this.guest;
+      this.version = -1;
+      this.active = true;
+      this.setStatus('connecting');
+      this.schedule(0);
+    }
+
+    schedule(delay) {
+      clearTimeout(this.timer);
+      if (this.active) this.timer = setTimeout(() => this.tick(), delay);
+    }
+
+    hurry() {
+      if (this.request) this.urgent = true;
+      else this.schedule(0);
+    }
+
+    send(message) {
+      if (!this.active) return false;
+      if (!this.guest && message.type === 'state') {
+        const modeChanged = message.mode !== this.snapshot?.mode || message.round !== this.snapshot?.round;
+        this.snapshot = message;
+        this.dirty = true;
+        if (modeChanged) this.hurry();
+        return true;
+      }
+      if (!this.guest || !this.admitted) return false;
+      if (message.type !== 'presence' && this.pendingInputs.length < 16) {
+        this.pendingInputs.push({ id: ++this.inputId, message });
+      } else if (message.type !== 'presence') {
+        return false;
+      }
+      this.hurry();
+      return true;
+    }
+
+    async tick() {
+      if (!this.active || this.request) return;
+      const generation = this.generation;
+      const controller = new AbortController();
+      this.request = controller;
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const snapshot = this.dirty ? this.snapshot : null;
+      const body = this.guest
+        ? { role: 'guest', token: this.token, session: this.session, visible: !document.hidden, version: this.version, input: this.pendingInputs }
+        : { role: 'host', token: this.token, open: this.needsOpen, snapshot, acknowledgement: { session: this.partner, id: this.receivedId } };
+      try {
+        const response = await fetch(this.url, {
+          method: 'POST', body: JSON.stringify(body),
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+          cache: 'no-store', signal: controller.signal,
+        });
+        const data = await response.json();
+        if (generation !== this.generation) return;
+        if (response.ok) {
+          this.failed = 0;
+          if (this.guest) this.updateGuest(data);
+          else {
+            this.needsOpen = false;
+            if (snapshot === this.snapshot) this.dirty = false;
+            this.updateHost(data);
+          }
+        } else if (this.guest && ['missing', 'full'].includes(data.error)) {
+          this.failed++;
+          this.setStatus(data.error);
+        } else if (!this.guest && data.error === 'missing' && !this.needsOpen) {
+          this.needsOpen = true;
+          this.setStatus('reconnecting');
+        } else {
+          throw new Error('Room server returned an error');
+        }
+      } catch {
+        if (generation !== this.generation) return;
+        this.failed++;
+        if (this.failed >= 3) this.setStatus('unreachable');
+        else if (!this.needsOpen && this.hadConnection) this.setStatus('reconnecting');
+      } finally {
+        clearTimeout(timeout);
+        if (generation === this.generation) {
+          this.request = null;
+          const delay = this.failed ? Math.min(700 + this.failed * 400, 4500)
+            : this.urgent ? 0 : this.admitted && this.playing ? 125 : 650;
+          this.urgent = false;
+          this.schedule(delay);
+        }
+      }
+    }
+
+    updateGuest(data) {
+      if (!data.hostActive) {
+        this.setStatus('reconnecting');
+        return;
+      }
+      this.stopOnNewRound(data.snapshot);
+      this.pendingInputs = this.pendingInputs.filter(({ id }) => id > data.ack);
+      this.setStatus('connected');
+      this.version = data.version;
+      if (data.snapshot) {
+        this.playing = data.snapshot.mode === 'playing';
+        this.onMessage(data.snapshot);
+      }
+    }
+
+    stopOnNewRound(snapshot) {
+      if (!snapshot) return;
+      if (snapshot.mode !== 'playing' || snapshot.round !== this.round) this.pendingInputs = [];
+      this.round = snapshot.round;
+    }
+
+    updateHost(data) {
+      if (data.partner !== this.partner) {
+        if (this.partner && this.admitted) this.setStatus('reconnecting');
+        this.partner = data.partner;
+        this.receivedId = 0;
+        this.remoteVisible = undefined;
+      }
+      this.setStatus(this.partner ? 'connected' : this.hadConnection ? 'reconnecting' : 'waiting');
+      if (!this.partner) return;
+      if (this.remoteVisible !== data.visible) {
+        this.remoteVisible = data.visible;
+        this.onMessage({ type: 'presence', visible: data.visible });
+      }
+      for (const entry of data.input) {
+        if (entry.id <= this.receivedId) continue;
+        this.receivedId = entry.id;
+        this.onMessage(entry.message);
+      }
+      this.playing = this.snapshot?.mode === 'playing';
+    }
+
+    close() {
+      this.generation++;
+      clearTimeout(this.timer);
+      this.request?.abort();
+      this.request = null;
+      this.active = false;
+      this.admitted = false;
+      this.pendingInputs = [];
+    }
+  }
+
+  return { Room, RelayRoom, sessionCode, validCode };
 })();
