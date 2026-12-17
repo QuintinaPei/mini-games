@@ -104,6 +104,12 @@ const deeperLevels = districts.flatMap((district, districtIndex) => formations.m
 }));
 
 const levels = [...openingLevels, ...deeperLevels];
+const openingGoalIncreases = [200, 350, 500, 650, 800, 950, 1050, 1150];
+let runningGoal = 0;
+const cumulativeGoals = levels.map(({ target }, index) => {
+  runningGoal += openingGoalIncreases[index] ?? Math.round(target * .88 / 50) * 50;
+  return runningGoal;
+});
 const gearLimit = 8;
 const extraCutLimit = 4;
 const parameters = new URLSearchParams(location.search);
@@ -119,7 +125,7 @@ const checkpointKey = online ? 'online-checkpoint' : duo ? 'duo-checkpoint' : 'c
 const bestKey = online ? 'online-best' : duo ? 'duo-best' : 'best';
 
 const byId = (id) => document.getElementById(id);
-const ui = Object.fromEntries(['mine', 'field', 'stage', 'stage-total', 'score', 'target', 'time', 'pause', 'next', 'curtain', 'dialog-kicker', 'dialog-title', 'dialog-copy', 'play', 'perks', 'reel', 'shears', 'mine-name', 'mission-copy', 'progress', 'status', 'best', 'sound', 'amber-entry', 'sand-entry'].map((id) => [id, byId(id)]));
+const ui = Object.fromEntries(['mine', 'field', 'stage', 'stage-total', 'score', 'target', 'round-gain', 'goal-note', 'time', 'pause', 'next', 'curtain', 'dialog-kicker', 'dialog-title', 'dialog-copy', 'play', 'perks', 'reel', 'shears', 'mine-name', 'mission-copy', 'progress', 'status', 'best', 'sound', 'amber-entry', 'sand-entry'].map((id) => [id, byId(id)]));
 const ctx = ui.field.getContext('2d');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const number = new Intl.NumberFormat('zh-CN');
@@ -152,11 +158,12 @@ const cornMiner = miner('玉米君', duo ? 194 : width / 2, -1, '#ffd997');
 const rexMiner = duo ? miner('小暴龙', 526, 1, '#ff932e', 'rival-') : null;
 const miners = duo ? [cornMiner, rexMiner] : [cornMiner];
 const onlinePlayer = guest ? rexMiner : cornMiner;
-const roomUi = online ? Object.fromEntries(['room-role', 'room-status', 'invite', 'invite-url'].map((id) => [id, byId(id)])) : null;
+const roomUi = online ? Object.fromEntries(['room-role', 'room-status', 'invite', 'invite-url', 'invite-note'].map((id) => [id, byId(id)])) : null;
+const hostRoomKey = 'gold-vein.active-host-room-v2';
 let room;
 let roomStatus = 'idle';
 let guestVisible = true;
-let round = 0;
+let round = Date.now();
 let lastSnapshot = 0;
 let lastSent = 0;
 let pendingAction = 0;
@@ -165,7 +172,9 @@ let height = online ? 560 : 455;
 let originY = height * .16;
 let pixelScale = 1;
 const stage = () => levels[state.index];
-const goal = (index = state.index) => duo ? Math.round(levels[index].target * 1.15 / 5) * 5 : levels[index].target;
+const goal = (index = state.index) => duo ? Math.ceil(cumulativeGoals[index] * 1.12 / 50) * 50 : cumulativeGoals[index];
+const totalGold = () => state.bank + (state.mode === 'passed' || state.mode === 'finished' ? 0 : state.score);
+const goldToGo = () => Math.max(0, goal() - totalGold());
 const allReady = () => miners.every(({ hook }) => hook === 'aim');
 const playerMessage = (player, message) => {
   ui.status.textContent = duo ? `${player.name}：${message}` : message;
@@ -178,14 +187,14 @@ function saveCheckpoint(cleared = false) {
 
 function restoreCheckpoint() {
   let checkpoint;
-  try { checkpoint = JSON.parse(load(checkpointKey)); } catch { return false; }
-  if (!checkpoint) return false;
+  try { checkpoint = JSON.parse(load(checkpointKey)); } catch { return null; }
+  if (!checkpoint) return null;
   const { index, bank, gears, extraCuts, cleared, score } = checkpoint;
-  if (![index, bank, gears, extraCuts, score].every((value) => Number.isSafeInteger(value) && value >= 0)) return false;
-  if (index >= levels.length || gears > gearLimit || extraCuts > extraCutLimit) return false;
-  if (cleared && (index === levels.length - 1 || score < goal(index) || bank < score)) return false;
+  if (![index, bank, gears, extraCuts, score].every((value) => Number.isSafeInteger(value) && value >= 0)) return null;
+  if (index >= levels.length || gears > gearLimit || extraCuts > extraCutLimit) return null;
+  if (cleared && (index === levels.length - 1 || bank < score)) return null;
   Object.assign(state, { index, bank, gears, extraCuts });
-  return cleared ? score : false;
+  return cleared ? score : null;
 }
 
 function availableUpgrades() {
@@ -279,10 +288,10 @@ function setMode(mode) {
   const level = `第 ${ui.stage.textContent} 矿区`;
   const instructions = online ? '两台手机各控制一只抓钩，收益和倒计时共用。' : duo ? '同一台设备上，点矿洞两边或按 A 和 L 分别放钩。' : '看准抓钩的方向，点矿洞或「放钩」。';
   const titles = {
-    ready: [level, state.index ? stage().name : online ? '双人挖矿' : duo ? '同屏双人' : '第一铲金', `${instructions}抓够 ${number.format(goal())} 金就能通关。`, state.index ? '继续挖矿' : duo && !online ? '开始同屏' : '开始挖矿'],
+    ready: [level, state.index ? stage().name : online ? '双人挖矿' : duo ? '同屏双人' : '第一铲金', `${instructions}累计达到 ${number.format(goal())} 金就能过关。`, state.index ? '继续挖矿' : duo && !online ? '开始同屏' : '开始挖矿'],
     paused: [level, '歇一会儿', '回来就能接着挖。', '继续挖矿'],
-    passed: [`${level} · 已达标`, '矿区拿下！', `本关赚了 ${number.format(state.score)} 金。${choices.length ? '选一项升级，再进下一关。' : ''}`, '下一关'],
-    failed: [level, '还差一点', `本关赚了 ${number.format(state.score)} 金，距离目标还差 ${number.format(goal() - state.score)} 金。`, '重试本关'],
+    passed: [`${level} · 已达标`, '矿区拿下！', `本关 +${number.format(state.score)} 金，累计 ${number.format(state.bank)} 金带入下一关。${choices.length ? '选一项升级继续。' : ''}`, '下一关'],
+    failed: [level, '还差一点', `距离通关还差 ${number.format(goldToGo())} 金。重试时，从本关开始前的 ${number.format(state.bank)} 金继续。`, '重试本关'],
     finished: ['全部矿区已通过', duo ? '金库合伙人！' : '玉米君拿下金库！', `${levels.length} 个矿区共赚了 ${number.format(state.bank)} 金。`, '再挖一轮'],
   };
   if (mode !== 'playing') {
@@ -306,9 +315,14 @@ function sync() {
     ui.time.textContent = latestTime;
     ui.time.closest('.meter').classList.toggle('is-low', state.remaining <= 8);
   }
-  ui.score.textContent = number.format(state.score);
+  const gold = totalGold();
+  const needed = goldToGo();
+  ui.score.textContent = number.format(gold);
+  ui['round-gain'].textContent = `本关 +${number.format(state.score)} 金`;
+  ui['goal-note'].textContent = needed ? `再挖 ${number.format(needed)} 金即可过关`
+    : state.index === levels.length - 1 ? '最后一关已达标' : '已达标，超额收益也会带入下一关';
   ui.best.textContent = number.format(best);
-  ui.progress.value = Math.min(state.score, goal());
+  ui.progress.value = Math.min(gold, goal());
   for (const player of miners) {
     player.cutsLabel.textContent = `×${player.cuts}`;
     player.castButton.disabled = !playing || player.hook !== 'aim' || state.remaining <= 0 || (guest && pendingAction > performance.now());
@@ -316,7 +330,7 @@ function sync() {
     player.cutButton.disabled = !playing || player.cuts === 0 || !player.caught;
   }
   ui.pause.disabled = !playing || guest;
-  ui.next.hidden = !playing || guest || state.score < goal();
+  ui.next.hidden = !playing || guest || needed > 0;
   ui.next.disabled = !allReady();
   ui.mine.classList.toggle('playing', playing);
 }
@@ -393,13 +407,14 @@ function itemPosition(item) {
 }
 
 function finish() {
-  if (state.score < goal()) {
+  if (state.mode !== 'playing') return;
+  if (goldToGo()) {
     setMode('failed');
     ui.play.focus({ preventScroll: true });
     sound([220, 0, .16], [147, .15, .23]);
     return;
   }
-  state.bank += state.score;
+  state.bank = totalGold();
   if (state.bank > best) {
     best = state.bank;
     save(bestKey, best);
@@ -422,7 +437,7 @@ function deposit(player) {
     state.remaining += ore.seconds || 0;
     const reward = `${ore.seconds ? '+4 秒  ' : ''}+${ore.value}${bonus ? '  连抓 +65' : ''}`;
     burst(player.x, originY + 47, ore.color, reward);
-    playerMessage(player, state.score >= goal()
+    playerMessage(player, !goldToGo()
       ? `抓到${ore.name}，已达标。可以结算或继续挖。`
       : `抓到${ore.name} +${ore.value} 金${ore.seconds ? '，时间 +4 秒' : ''}${bonus ? '，连抓 +65 金' : ''}`);
     sound([ore.value > 15 ? 523 : 196, 0, .12, 'triangle'], [bonus ? 880 : 659, .075, .15]);
@@ -508,9 +523,9 @@ function traceHook(player, from, to) {
 
 function renderRoom() {
   const status = {
-    idle: '创建好友房后，就能分享邀请链接。',
+    idle: '创建房间后，复制邀请链接发给好友。',
     connecting: guest ? '正在加入房间…' : '正在创建房间…',
-    waiting: '房间已建立，等待好友加入。',
+    waiting: '房间已建立，等好友打开邀请链接。',
     connected: guestVisible ? '两位矿工已连接' : '好友暂时离开了游戏',
     reconnecting: guest ? '连接中断，正在重连…' : '连接中断，等好友回来。',
     missing: '房主还没在线。请房主打开好友房后再试。',
@@ -530,7 +545,7 @@ function renderRoom() {
     ui.play.hidden = roomStatus === 'invalid';
     ui.play.disabled = roomStatus === 'connecting' || (guest && roomStatus === 'reconnecting');
     const inviteReady = !guest && (roomStatus === 'waiting' || roomStatus === 'reconnecting');
-    ui.play.textContent = inviteReady ? '分享邀请链接' : roomStatus === 'idle' ? '创建好友房' : ui.play.disabled ? '连接中…' : '重新连接';
+    ui.play.textContent = inviteReady ? '复制邀请链接' : roomStatus === 'idle' ? '创建好友房' : ui.play.disabled ? '连接中…' : '重新连接';
     return;
   }
 
@@ -553,15 +568,36 @@ function renderRoom() {
 function connectRoom() {
   if (!online || ['connecting', 'waiting', 'connected', 'reconnecting', 'invalid'].includes(roomStatus)) return;
   if (!room) {
-    const code = guest ? guestCode : minerRooms.sessionCode('gold-vein.relay-host-room');
-    const Transport = usesRelay ? minerRooms.RelayRoom : minerRooms.Room;
-    room = new Transport({ code, guest, onStatus: setRoomStatus, onMessage: roomMessage });
+    const code = guest ? guestCode : minerRooms.sessionCode('gold-vein.host-room-v2');
+    room = makeRoom(code);
   }
   room.connect();
 }
 
+function makeRoom(code) {
+  const Transport = usesRelay ? minerRooms.RelayRoom : minerRooms.Room;
+  return new Transport({ code, guest, onStatus: setRoomStatus, onMessage: roomMessage });
+}
+
+function rememberHostRoom() {
+  try {
+    sessionStorage.setItem(hostRoomKey, JSON.stringify({ code: room.code, relay: usesRelay, invited: !!room.invited, savedAt: Date.now() }));
+  } catch { /* The room still works without session storage. */ }
+}
+
+function resumeHostRoom() {
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(hostRoomKey)); } catch { return; }
+  if (!saved || !minerRooms.validCode.test(saved.code) || typeof saved.relay !== 'boolean') return;
+  if (!Number.isSafeInteger(saved.savedAt) || Date.now() - saved.savedAt > 3_600_000) return;
+  usesRelay = saved.relay;
+  room = makeRoom(saved.code);
+  room.invited = saved.invited === true;
+  room.connect();
+}
+
 function setRoomStatus(status) {
-  if (!guest && usesRelay && status === 'unreachable' && room.needsOpen && !room.hadConnection) {
+  if (!guest && usesRelay && status === 'unreachable' && !room.invited && room.needsOpen && !room.hadConnection) {
     room.close();
     room = null;
     usesRelay = false;
@@ -570,6 +606,7 @@ function setRoomStatus(status) {
     return;
   }
   roomStatus = status;
+  if (!guest && (status === 'waiting' || status === 'connected')) rememberHostRoom();
   pendingAction = 0;
   if (!guest && state.mode === 'playing' && !roomReady()) setMode('paused');
   else setMode(state.mode);
@@ -586,24 +623,30 @@ async function shareInvite() {
   invite.search = new URLSearchParams({ mode: 'online', room: room.code }).toString();
   if (!usesRelay) invite.searchParams.set('transport', 'direct');
   invite.hash = '';
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: '一起玩金脉矿工', url: invite.href });
-      return;
-    } catch (error) {
-      if (error.name === 'AbortError') return;
-    }
-  }
+  room.invited = true;
+  rememberHostRoom();
+  const field = roomUi['invite-url'];
+  const note = roomUi['invite-note'];
   try {
     await navigator.clipboard.writeText(invite.href);
-    roomUi['room-status'].textContent = '链接已复制，可以发给好友。';
+    field.hidden = true;
+    note.textContent = '已复制。切到微信聊天粘贴发送，再回来等好友。';
   } catch {
-    const field = roomUi['invite-url'];
     field.hidden = false;
     field.value = invite.href;
-    field.focus();
+    field.focus({ preventScroll: true });
     field.select();
+    field.setSelectionRange(0, field.value.length);
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch { /* Keep the link selected for manual copy. */ }
+    if (copied) {
+      field.blur();
+      note.textContent = '已复制。切到微信聊天粘贴发送，再回来等好友。';
+    } else {
+      note.textContent = '长按上面的链接，选择「复制」，再到微信聊天粘贴发送。';
+    }
   }
+  note.hidden = false;
 }
 
 function roomMessage(message) {
@@ -1268,7 +1311,7 @@ ui.pause.addEventListener('click', () => {
   ui.play.focus({ preventScroll: true });
 });
 ui.next.addEventListener('click', () => {
-  if (!guest && roomReady() && state.mode === 'playing' && state.score >= goal() && allReady()) finish();
+  if (!guest && roomReady() && state.mode === 'playing' && !goldToGo() && allReady()) finish();
 });
 ui.sound.addEventListener('click', () => {
   soundOn = !soundOn;
@@ -1278,11 +1321,15 @@ ui.sound.addEventListener('click', () => {
 });
 
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) room?.wake();
   if (guest) {
     room?.send({ type: 'presence', visible: !document.hidden });
   } else if (document.hidden && state.mode === 'playing') {
     setMode('paused');
   }
+});
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) room?.wake();
 });
 window.addEventListener('keydown', (event) => {
   const onControl = event.target.closest?.('button, a');
@@ -1332,13 +1379,14 @@ if (online) {
   byId('shears').querySelector('span').textContent = '以后每关两人各多剪 1 次';
 }
 
-const clearedScore = !guest && restoreCheckpoint();
+const clearedScore = guest ? null : restoreCheckpoint();
 prepare();
-if (clearedScore) state.score = clearedScore;
-setMode(clearedScore ? 'passed' : 'ready');
+if (clearedScore !== null) state.score = clearedScore;
+setMode(clearedScore !== null ? 'passed' : 'ready');
 setSound();
 new ResizeObserver(resize).observe(ui.mine);
 if (guest) connectRoom();
+else if (online) resumeHostRoom();
 let previousTime = performance.now();
 let previousMode;
 let drawnSnapshot;

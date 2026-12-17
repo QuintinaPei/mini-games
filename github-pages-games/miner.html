@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#181310">
   <meta name="description" content="玉米君和小暴龙双人同屏，各放一只抓钩，一起闯 50 关。">
   <title>金脉矿工</title>
-  <link rel="stylesheet" href="miner.css?v=20261217-relay1">
+  <link rel="stylesheet" href="miner.css?v=20261217-carry2">
   <link rel="stylesheet" href="game-navigation.css">
-  <script src="miner-room.js?v=20261217-relay1" defer></script>
-  <script src="miner.js?v=20261217-relay1" defer></script>
+  <script src="miner-room.js?v=20261217-carry2" defer></script>
+  <script src="miner.js?v=20261217-carry2" defer></script>
 </head>
 <body>
   <main class="app">
@@ -32,12 +32,13 @@
       <section class="machine" aria-label="抓矿游戏">
         <div class="room-bar" id="room-bar" hidden>
           <div><strong id="room-role"></strong><div class="room-status" id="room-status" role="status"></div></div>
-          <button class="quiet" id="invite" type="button" hidden>分享邀请</button>
-          <input id="invite-url" aria-label="好友邀请链接" readonly hidden>
+          <button class="quiet" id="invite" type="button" hidden>复制邀请链接</button>
+          <input id="invite-url" type="url" aria-label="好友邀请链接" readonly hidden>
+          <p class="invite-note" id="invite-note" role="status" hidden></p>
         </div>
         <div class="hud">
           <div class="meter"><span>矿区</span><strong><b id="stage">01</b><small> / <b id="stage-total">50</b></small></strong></div>
-          <div class="meter gold-meter"><span>本关收益</span><strong><b id="score">0</b><small> / <b id="target">260</b></small></strong></div>
+          <div class="meter gold-meter"><span>累计收益 / 通关目标</span><strong><b id="score">0</b><small> / <b id="target">250</b></small></strong><span class="round-gain" id="round-gain">本关 +0 金</span></div>
           <div class="meter clock-meter"><span>剩余时间</span><strong><b id="time">44</b><small> 秒</small></strong></div>
         </div>
         <div class="mine" id="mine">
@@ -47,7 +48,7 @@
               <span class="dialog-mark" aria-hidden="true">◆</span>
               <p class="dialog-kicker" id="dialog-kicker">第 01 矿区</p>
               <h2 id="dialog-title">第一铲金</h2>
-              <p class="dialog-copy" id="dialog-copy">等抓钩摆到想抓的矿石方向，点一下放钩。<br>在倒计时结束前赚到 260 金。</p>
+              <p class="dialog-copy" id="dialog-copy">看准抓钩的方向，点一下放钩。过关后，赚到的金币会带入下一关。</p>
               <button class="button primary" id="play" type="button">开始挖矿</button>
               <a class="quiet room-shortcut" id="room-shortcut" href="?mode=online" hidden>用两台手机一起玩</a>
               <div class="perks" id="perks" hidden>
@@ -77,8 +78,9 @@
         <section class="panel mission">
           <h2>矿区任务</h2>
           <p class="mine-name" id="mine-name">浅层砂岩</p>
-          <p class="mission-copy" id="mission-copy">先抓近处的小金块，攒够 260 金就能过关。</p>
-          <progress id="progress" max="260" value="0" aria-label="本关收益进度"></progress>
+          <p class="mission-copy" id="mission-copy">先抓近处的小金块。</p>
+          <progress id="progress" max="250" value="0" aria-label="累计收益达到本关目标的进度"></progress>
+          <p class="goal-note" id="goal-note"></p>
           <div class="status" id="status" role="status">抓钩会自动左右摆动</div>
         </section>
         <section class="panel ledger">

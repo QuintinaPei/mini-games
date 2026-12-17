@@ -184,6 +184,10 @@ const minerRooms = (() => {
       return true;
     }
 
+    wake() {
+      if (this.peer?.disconnected && !this.peer.destroyed) this.peer.reconnect();
+    }
+
     closeWithStatus(status) {
       this.close();
       this.onStatus(status);
@@ -251,6 +255,10 @@ const minerRooms = (() => {
     hurry() {
       if (this.request) this.urgent = true;
       else this.schedule(0);
+    }
+
+    wake() {
+      if (this.active) this.hurry();
     }
 
     send(message) {
