@@ -558,7 +558,7 @@
           <div class="overlay" id="overlay">
             <div class="prompt">
               <h2 id="message">准备好了吗？</h2>
-              <p id="detail">吃 3 个苹果，避开墙壁和尾巴。</p>
+              <p id="detail">拖动摇杆自由转向，吃掉 3 个苹果。</p>
               <button type="button" class="primary" id="primary">开始游戏</button>
               <p class="shortcut-text" id="shortcut">也可按空格开始</p>
             </div>
@@ -607,7 +607,7 @@
           </div>
           <p class="control-notes">
             <span class="keyboard-note"><kbd>W A S D</kbd> / 方向键移动<br>空格键暂停或继续</span>
-            <span class="touch-note">按住滑动 · 支持横屏</span>
+            <span class="touch-note">360° 转向 · 支持横屏</span>
           </p>
         </section>
       </aside>
@@ -631,7 +631,7 @@
       ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right',
       w: 'up', a: 'left', s: 'down', d: 'right',
     };
-    const difficultySpeeds = {slow: 245, normal: 170, fast: 97};
+    const speeds = {slow: 115, normal: 158, fast: 218};
     const swipeThreshold = 12;
 
     function horizontalWall(x, y, length) {
@@ -697,7 +697,7 @@
       cleared: '本关完成', won: '全部通关',
     };
     const prompts = {
-      ready: ['准备好了吗？', '吃 3 个苹果，避开墙壁和尾巴。', '开始游戏', '也可按空格开始'],
+      ready: ['准备好了吗？', '拖动摇杆自由转向，吃掉 3 个苹果。', '开始游戏', '也可按空格开始'],
       paused: ['游戏已暂停', '准备好了就继续。', '继续游戏', '也可按空格继续'],
       over: ['本关失败', '', '重试本关', '也可按空格重试'],
       cleared: ['本关完成！', '', '下一关', '也可按空格继续'],
@@ -745,7 +745,7 @@
     const storedBest = Number(readPreference('campaign-best', '0'));
     let best = Number.isSafeInteger(storedBest) && storedBest >= 0 ? storedBest : 0;
     let difficulty = readPreference('difficulty', 'normal');
-    if (!Object.hasOwn(difficultySpeeds, difficulty)) difficulty = 'normal';
+    if (!Object.hasOwn(speeds, difficulty)) difficulty = 'normal';
     document.querySelector('input[value="' + difficulty + '"]').checked = true;
     let soundEnabled = readPreference('sound', 'false') === 'true';
     let audio;
@@ -755,12 +755,8 @@
     let eaten;
     let obstacles;
     let snake;
-    let direction;
-    let turns;
-    let apple;
-    let score;
-    let timer, previousSnake, stepStart, stepDuration;
-    let waitingToMove = false;
+    let heading, targetAngle, bodyLength;
+    let apple, score, timer, lastFrame;
     let gesture;
 
     function pixelApple(context, x, y, unit, colors) {
@@ -785,57 +781,57 @@
       gradient.addColorStop(1, '#152820');
       background.fillStyle = gradient;
       background.fillRect(0, 0, canvas.width, canvas.height);
-      background.strokeStyle = '#88a88b24';
-      background.beginPath();
-      for (let x = 1; x < columns; x++) {
-        background.moveTo(x * cell + 0.5, 0);
-        background.lineTo(x * cell + 0.5, canvas.height);
-      }
-      for (let y = 1; y < rows; y++) {
-        background.moveTo(0, y * cell + 0.5);
-        background.lineTo(canvas.width, y * cell + 0.5);
-      }
-      background.stroke();
     }
 
-    function roundedSquare(x, y, width, radius, color) {
-      ctx.fillStyle = color;
+    function disc(x,y,r,color) {
       ctx.beginPath();
-      ctx.roundRect(x, y, width, width, radius);
+      ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fillStyle=color;
       ctx.fill();
     }
 
-    function draw(progress = 1) {
+    function draw() {
       ctx.drawImage(backdrop, 0, 0);
-      for (const index of obstacles) {
-        const x = (index % columns) * cell;
-        const y = Math.floor(index / columns) * cell;
-        roundedSquare(x + 2, y + 2, 26, 4, '#8b9a92');
-        roundedSquare(x + 5, y + 5, 20, 3, '#51665c');
+      for (const wall of obstacles) {
+        const {x,y,w,h} = wall;
+        ctx.beginPath();
+        ctx.roundRect(x,y,w,h,9);
+        ctx.fillStyle='#62796d';
+        ctx.fill();
+        ctx.strokeStyle='#93a79a';
+        ctx.lineWidth=2;
+        ctx.stroke();
       }
       if (apple) {
-        pixelApple(ctx, apple.x * cell + 4, apple.y * cell + 4, 2, {
-          r: '#ff996f', h: '#ffcf9b', d: '#e56e5a', l: '#b7ea70', s: '#76ae59',
-        });
+        const {x,y} = apple;
+        disc(x,y,21,'#ffad6616');
+        disc(x-4,y,11,'#ff775c');
+        disc(x+4,y,11,'#ff775c');
+        disc(x-7,y-4,3,'#ffcfac');
+        ctx.beginPath();
+        ctx.ellipse(x+4,y-13,7,3.8,-0.65,0,Math.PI*2);
+        ctx.fillStyle='#abdf65';
+        ctx.fill();
       }
-
-      for (const [index, part] of snake.entries()) {
-        const from = previousSnake?.[index] ?? part;
-        const x = (from.x + (part.x - from.x) * progress) * cell;
-        const y = (from.y + (part.y - from.y) * progress) * cell;
-        const lightness = Math.max(38, 59 - index * 2);
-        const color = index === 0 ? '#d3f879' : 'hsl(88 53% ' + lightness + '%)';
-        roundedSquare(x + 2.5, y + 2.5, 25, 5, color);
-
-        if (index === 0) {
-          ctx.save();
-          ctx.translate(x + cell / 2, y + cell / 2);
-          ctx.rotate(Math.atan2(direction.y, direction.x));
-          roundedSquare(3, -7, 3.5, 1, '#263d26');
-          roundedSquare(3, 3.5, 3.5, 1, '#263d26');
-          ctx.restore();
-        }
+      const head = snake[0];
+      ctx.lineJoin = ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(head.x,head.y);
+      for (const part of snake) ctx.lineTo(part.x,part.y);
+      for (const [width,color] of [[24,'#122c20'],[21,'#79bf52'],[15,'#a8e464']]) {
+        ctx.lineWidth=width;
+        ctx.strokeStyle=color;
+        ctx.stroke();
       }
+      ctx.save();
+      ctx.translate(head.x,head.y);
+      ctx.rotate(heading);
+      disc(0,0,14,'#cff77a');
+      for (const y of [-6,6]) {
+        disc(4,y,4.6,'#fffde9');
+        disc(5.5,y,2.9,'#183425');
+      }
+      ctx.restore();
     }
 
     function drawScores() {
@@ -867,58 +863,50 @@
     }
 
     function newBoard() {
-      previousSnake = null;
       const level = levels[levelIndex];
-      snake = [{x: 7, y: 4}, {x: 6, y: 4}, {x: 5, y: 4}, {x: 4, y: 4}, {x: 4, y: 3}, {x: 4, y: 2}];
-      direction = vectors.right;
-      turns = [];
-      apple = level.apple;
+      heading = targetAngle = 0;
+      bodyLength = 144;
+      snake = Array.from({length:73}, (_,i) => ({x:225-i*2,y:135}));
       eaten = 0;
       score = checkpointScore;
-      obstacles = new Set();
-      for (const wall of level.walls) {
-        let index = wall.y * columns + wall.x;
-        for (let segment = 0; segment < wall.length; segment++, index += wall.step) {
-          obstacles.add(index);
-        }
-      }
+      obstacles = level.walls.map(wall => ({
+        x:wall.x*cell+3, y:wall.y*cell+3,
+        w:(wall.step === 1 ? wall.length : 1)*cell-6,
+        h:(wall.step === columns ? wall.length : 1)*cell-6
+      }));
+      const first = {x:(level.apple.x+.5)*cell, y:(level.apple.y+.5)*cell};
+      apple = clearApple(first) ? first : newApple();
       drawScores();
       draw();
     }
 
-    function scheduleTick(minimumDelay = 0) {
+    function startMotion(delay) {
       cancelAnimationFrame(timer);
-      const base = difficultySpeeds[difficulty];
-      const levelIncrease = Math.min(levelIndex, 2) * 11 + Math.floor(Math.max(0, levelIndex - 2) * 1.5);
-      const appleIncrease = Math.min(8, Math.floor(eaten / 3) * 4);
-      stepDuration = Math.max(58, base - levelIncrease - appleIncrease);
-      waitingToMove = minimumDelay > 0;
-      stepStart = performance.now();
-      if (waitingToMove) {
-        stepDuration = minimumDelay;
-        previousSnake = null;
-      }
+      lastFrame = performance.now() + delay;
       timer = requestAnimationFrame(animate);
     }
 
     function animate(now) {
       if (state !== 'running') return;
-      const elapsed = Math.max(0, now - stepStart);
-      if (elapsed >= stepDuration) {
+      if (now > lastFrame) {
+        const speed = speeds[difficulty] * (1 + levelIndex*.012 + eaten*.009);
+        let travel = speed * Math.min(now-lastFrame,50)/1000;
+        lastFrame = now;
+        // Small substeps keep tight bends and collisions consistent on slower phones.
+        while (travel > 0 && state === 'running') {
+          const step = Math.min(2,travel);
+          advance(step);
+          travel -= step;
+        }
         draw();
-        tick();
-        // Carry fractional frame time forward without skipping cells after a stall.
-        stepStart = now - Math.min(16, elapsed - stepDuration);
-      } else {
-        if (!waitingToMove) draw(elapsed / stepDuration);
-        timer = requestAnimationFrame(animate);
       }
+      if (state === 'running') timer = requestAnimationFrame(animate);
     }
 
     function startLevel() {
       newBoard();
       setState('running');
-      scheduleTick(430);
+      startMotion(430);
     }
 
     function startRun() {
@@ -936,7 +924,7 @@
         setState('paused');
       } else if (state === 'paused') {
         setState('running');
-        scheduleTick(450);
+        startMotion(450);
       }
     }
 
@@ -982,73 +970,89 @@
       soundState.textContent = soundEnabled ? '开' : '关';
     }
 
-    function requestTurn(name) {
+    function aim(dx,dy) {
       if (state === 'ready') startRun();
       if (state !== 'running') return;
-
-      const next = vectors[name];
-      const previous = turns.at(-1) ?? direction;
-      if (waitingToMove && previous.x * next.x + previous.y * next.y >= 0) stepStart = performance.now() - stepDuration;
-      if (previous.x * next.x + previous.y * next.y !== 0 || turns.length >= 2) return;
-      turns.push(next);
+      targetAngle = Math.atan2(dy,dx);
+      lastFrame = Math.min(lastFrame,performance.now());
     }
 
-    function sameCell(first, second) {
-      return first.x === second.x && first.y === second.y;
+    function requestTurn(name) {
+      const {x,y} = vectors[name];
+      aim(x,y);
+    }
+
+    function touchesWall(point,radius) {
+      return obstacles.some(({x,y,w,h}) => {
+        const dx = Math.max(x+9-point.x,0,point.x-x-w+9);
+        const dy = Math.max(y+9-point.y,0,point.y-y-h+9);
+        return dx*dx + dy*dy < (radius+9)**2;
+      });
+    }
+
+    function closeTo(a,b,r) {
+      return (a.x-b.x)**2 + (a.y-b.y)**2 < r*r;
+    }
+
+    function clearApple(point) {
+      return !touchesWall(point,30) && !snake.some(part=>closeTo(point,part,38));
     }
 
     function newApple() {
-      const occupied = new Set(obstacles);
-      for (const part of snake) occupied.add(part.y * columns + part.x);
-      const free = [];
-      for (let index = 0; index < columns * rows; index++) {
-        if (!occupied.has(index)) free.push(index);
-      }
-      const index = free[Math.floor(Math.random() * free.length)];
-      return {x: index % columns, y: Math.floor(index / columns)};
+      let point;
+      do {
+        point = {x:40+Math.random()*(canvas.width-80), y:40+Math.random()*(canvas.height-80)};
+      } while (!clearApple(point));
+      return point;
     }
 
-    function tick() {
-      if (state !== 'running') return;
-      const nextDirection = turns.shift() ?? direction;
-      const head = {x: snake[0].x + nextDirection.x, y: snake[0].y + nextDirection.y};
-      const eating = sameCell(head, apple);
-      const bodyLength = snake.length - (eating ? 0 : 1);
-      const wall = head.x < 0 || head.x >= columns || head.y < 0 || head.y >= rows;
-      const obstacle = obstacles.has(head.y * columns + head.x);
-      const body = snake.some((part, index) => index < bodyLength && sameCell(part, head));
-
-      if (wall || obstacle || body) {
-        playTone(210, 0.25, 72);
-        const hit = wall ? '墙壁' : obstacle ? '障碍' : '自己';
-        setState('over', '撞到' + hit + '了，可以重试第 ' + (levelIndex + 1) + ' 关。');
+    function advance(distance) {
+      const delta = targetAngle-heading;
+      const turn = Math.atan2(Math.sin(delta),Math.cos(delta));
+      const limit = distance/22;
+      heading += Math.max(-limit,Math.min(limit,turn));
+      const head = {
+        x:snake[0].x + Math.cos(heading)*distance,
+        y:snake[0].y + Math.sin(heading)*distance
+      };
+      const boundary = head.x<12 || head.y<12 || head.x>canvas.width-12 || head.y>canvas.height-12;
+      // Follow the actual trail, excluding the neck from self-collisions.
+      let length = distance;
+      let hit = boundary ? '墙壁' : touchesWall(head,12) ? '障碍' : '';
+      snake.unshift(head);
+      for (let i=2; i<snake.length; i++) {
+        const a=snake[i-1], b=snake[i];
+        const span = Math.hypot(a.x-b.x,a.y-b.y);
+        length += span;
+        if (length >= bodyLength && span) {
+          const t = (length-bodyLength)/span;
+          b.x += (a.x-b.x)*t;
+          b.y += (a.y-b.y)*t;
+          snake.length=i+1;
+        }
+        if (length>38 && closeTo(head,b,21)) hit='自己';
+      }
+      if (hit) {
+        playTone(210,0.25,72);
+        setState('over','撞到'+hit+'了，可以重试第 '+(levelIndex+1)+' 关。');
         return;
       }
-
-      previousSnake = snake.slice();
-      direction = nextDirection;
-      snake.unshift(head);
-      if (eating) {
-        score += 1;
-        eaten += 1;
-        if (score > best) {
-          best = score;
-          writePreference('campaign-best', best);
-        }
-        drawScores();
-        if (eaten === levels[levelIndex].goal) {
-          apple = null;
-          draw();
-          completeLevel();
-          return;
-        }
-        playTone(440, 0.17, 800);
-        apple = newApple();
-      } else {
-        snake.pop();
+      if (!closeTo(head,apple,27)) return;
+      bodyLength += 25;
+      score++;
+      eaten++;
+      if (score > best) {
+        best = score;
+        writePreference('campaign-best',best);
       }
-      draw(0);
-      scheduleTick();
+      drawScores();
+      if (eaten === levels[levelIndex].goal) {
+        apple = null;
+        completeLevel();
+      } else {
+        playTone(440,0.17,800);
+        apple = newApple();
+      }
     }
 
     function completeLevel() {
@@ -1075,7 +1079,6 @@
       input.addEventListener('change', () => {
         difficulty = input.value;
         writePreference('difficulty', difficulty);
-        // Apply speed changes on the next cell.
       });
     });
 
@@ -1092,13 +1095,8 @@
       if (distance < stick.radius * 0.24) {
         stick.name = null;
       } else {
-        // Hold the current axis near a diagonal to avoid accidental double turns.
-        const x = Math.abs(dx), y = Math.abs(dy);
-        if (stick.name && Math.max(x,y) < Math.min(x,y) * 1.28) return;
-        const name = x > y ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-        if (stick.name === name) return;
-        stick.name = name;
-        requestTurn(name);
+        aim(dx,dy);
+        stick.name = Math.abs(dx)>Math.abs(dy) ? (dx>0?'right':'left') : (dy>0?'down':'up');
       }
       for (const button of buttonDirections) button.classList.toggle('lit', button.dataset.direction === stick.name);
     }
@@ -1164,8 +1162,7 @@
       if (Math.max(Math.abs(dx), Math.abs(dy)) < swipeThreshold) return;
       gesture.x = event.clientX;
       gesture.y = event.clientY;
-      if (Math.abs(dx) > Math.abs(dy)) requestTurn(dx > 0 ? 'right' : 'left');
-      else requestTurn(dy > 0 ? 'down' : 'up');
+      aim(dx,dy);
     }
 
     function clearSwipe(event) {
