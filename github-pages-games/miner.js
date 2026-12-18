@@ -159,7 +159,7 @@ const rexMiner = duo ? miner('小暴龙', 526, 1, '#ff932e', 'rival-') : null;
 const miners = duo ? [cornMiner, rexMiner] : [cornMiner];
 const onlinePlayer = guest ? rexMiner : cornMiner;
 const roomUi = online ? Object.fromEntries(['room-role', 'room-status', 'invite', 'invite-dialog', 'invite-url', 'invite-note', 'invite-copy', 'invite-public', 'invite-close'].map((id) => [id, byId(id)])) : null;
-const hostRoomKey = 'gold-vein.active-host-room-v2';
+const hostRoomKey = 'gold-vein.active-host-room-v3';
 let room;
 let inviteCopyAttempt = 0;
 let roomStatus = 'idle';
@@ -573,7 +573,7 @@ function connectRoom() {
     return;
   }
   if (!room) {
-    const code = guest ? guestCode : minerRooms.sessionCode('gold-vein.host-room-v2');
+    const code = guest ? guestCode : minerRooms.sessionCode('gold-vein.host-room-v3');
     room = makeRoom(code);
   }
   room.connect();
@@ -602,14 +602,6 @@ function resumeHostRoom() {
 }
 
 function setRoomStatus(status) {
-  if (!guest && usesRelay && status === 'unreachable' && !room.invited && room.needsOpen && !room.hadConnection) {
-    room.close();
-    room = null;
-    usesRelay = false;
-    roomStatus = 'idle';
-    connectRoom();
-    return;
-  }
   roomStatus = status;
   if (!guest && (status === 'waiting' || status === 'connected')) rememberHostRoom();
   pendingAction = 0;
@@ -633,7 +625,8 @@ function showInvite() {
   } else {
     const invite = new URL(location.href);
     invite.search = new URLSearchParams({ mode: 'online', room: room.code }).toString();
-    if (!usesRelay) invite.searchParams.set('transport', 'direct');
+    if (usesRelay) invite.searchParams.set('v', 'room3');
+    else invite.searchParams.set('transport', 'direct');
     invite.hash = '';
     field.value = invite.href;
     note.textContent = '长按上方链接也可手动复制。复制后到微信聊天粘贴发送。';
@@ -1430,7 +1423,7 @@ function frame(now) {
   else update(dt);
   previousTime = now;
   if (state.mode === 'playing' || state.mode !== previousMode || drawnSnapshot !== lastSnapshot) draw();
-  if (online && !guest && roomReady() && now - lastSent > (state.mode === 'playing' ? 65 : 800)) sendSnapshot();
+  if (online && !guest && roomReady() && now - lastSent > (state.mode === 'playing' ? 120 : 800)) sendSnapshot();
   previousMode = state.mode;
   drawnSnapshot = lastSnapshot;
   requestAnimationFrame(frame);

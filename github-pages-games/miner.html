@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#181310">
   <meta name="description" content="玉米君和小暴龙双人同屏，各放一只抓钩，一起闯 50 关。">
   <title>金脉矿工</title>
-  <link rel="stylesheet" href="miner.css?v=20261217-invite3">
+  <link rel="stylesheet" href="miner.css?v=room3">
   <link rel="stylesheet" href="game-navigation.css">
-  <script src="miner-room.js?v=20261217-carry2" defer></script>
-  <script src="miner.js?v=20261217-invite3" defer></script>
+  <script src="miner-room.js?v=room3" defer></script>
+  <script src="miner.js?v=room3" defer></script>
 </head>
 <body>
   <main class="app">
@@ -22,7 +22,7 @@
         <a class="collection-link" href="index.html" data-theme="miner">返回合集</a>
         <nav class="header-tools" aria-label="游戏设置">
           <a class="quiet" id="switch-mode" href="?mode=solo">单人版</a>
-          <a class="quiet room-link" id="online-mode" href="?mode=online">好友联机</a>
+          <a class="quiet room-link" id="online-mode" href="?mode=online&amp;v=room3">好友联机</a>
           <button class="quiet" type="button" id="sound" aria-label="游戏音效" aria-pressed="false">音效关</button>
         </nav>
       </div>
@@ -48,7 +48,7 @@
               <h2 id="dialog-title">第一铲金</h2>
               <p class="dialog-copy" id="dialog-copy">看准抓钩的方向，点一下放钩。过关后，赚到的金币会带入下一关。</p>
               <button class="button primary" id="play" type="button">开始挖矿</button>
-              <a class="quiet room-shortcut" id="room-shortcut" href="?mode=online" hidden>用两台手机一起玩</a>
+              <a class="quiet room-shortcut" id="room-shortcut" href="?mode=online&amp;v=room3" hidden>用两台手机一起玩</a>
               <div class="perks" id="perks" hidden>
                 <button class="perk" id="reel" type="button"><strong>强化绞盘</strong><span>以后每关收钩更快</span></button>
                 <button class="perk" id="shears" type="button"><strong>备用剪钳</strong><span>以后每关多剪 1 次</span></button>
@@ -104,7 +104,7 @@
     <p class="invite-note" id="invite-note" role="status"></p>
     <div class="invite-actions">
       <button class="button primary" id="invite-copy" type="button">复制链接</button>
-      <a class="button primary" id="invite-public" href="https://quintinapei.github.io/mini-games/github-pages-games/miner.html?mode=online&amp;v=invite3" hidden>打开公开版</a>
+      <a class="button primary" id="invite-public" href="https://quintinapei.github.io/mini-games/github-pages-games/miner.html?mode=online&amp;v=room3" hidden>打开公开版</a>
       <button class="button secondary" id="invite-close" type="button" autofocus>返回房间</button>
     </div>
   </dialog>

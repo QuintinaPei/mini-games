@@ -3,7 +3,6 @@
 const minerRooms = (() => {
   const protocol = 'gold-vein-1';
   const validCode = /^[a-f0-9]{32}$/;
-  const relayOrigin = 'https://gold-vein-room-relay.quintpei.chatgpt.site';
   let loadingLibrary;
 
   function randomCode() {
@@ -206,22 +205,23 @@ const minerRooms = (() => {
   }
 
   class RelayRoom {
-    constructor({ code, guest, onStatus, onMessage, endpoint = relayOrigin }) {
+    constructor({ code, guest, onStatus, onMessage }) {
       this.code = code;
       this.guest = guest;
       this.onStatus = onStatus;
       this.onMessage = onMessage;
-      this.url = `${endpoint}/room/${code}`;
+      this.seq = 0;
+      this.lastSeen = 0;
       this.token = sessionCode(`gold-vein.relay.${guest ? 'guest' : 'host'}.${code}`);
       this.session = randomCode();
-      this.version = -1;
+
       this.pendingInputs = [];
       this.inputId = 0;
       this.receivedId = 0;
       this.admitted = false;
       this.hadConnection = false;
       this.partner = null;
-      this.failed = 0;
+
       this.generation = 0;
     }
 
@@ -233,116 +233,166 @@ const minerRooms = (() => {
       this.onStatus(status);
     }
 
-    connect() {
+    async connect() {
       this.close();
-      if (!validCode.test(this.code)) {
-        this.setStatus('invalid');
-        return;
-      }
-      this.failed = 0;
-      this.needsOpen = !this.guest;
-      this.version = -1;
+      if (!validCode.test(this.code)) return this.setStatus('invalid');
+      const gen = this.generation;
       this.active = true;
       this.setStatus('connecting');
-      this.schedule(0);
+      this.timeout = setTimeout(() => {
+        if (gen === this.generation && !this.subscribed) this.fail();
+      }, 14000);
+      try {
+        if (!window.mqtt) await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'mqtt.min.js?v=5.14.1';
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.append(script);
+        });
+        // Only the hash is exposed to the public broker. The invitation is the secret.
+        const secret = Uint8Array.from(this.code.match(/../g), b => parseInt(b, 16));
+        const key = await crypto.subtle.importKey('raw', secret, 'AES-GCM', false, ['encrypt','decrypt']);
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', secret));
+        if (gen !== this.generation) return;
+        this.key = key;
+        const topic = 'goldvein/v3/' + [...hash].map(b => b.toString(16).padStart(2,'0')).join('');
+        this.out = topic + (this.guest ? '/g' : '/h');
+        const incoming = topic + (this.guest ? '/h' : '/g');
+        const client = this.client = window.mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+          clientId: 'gv' + randomCode().slice(0,20), clean: true,
+          keepalive: 12, reconnectPeriod: 1800, connectTimeout: 9000, resubscribe: false, queueQoSZero: false
+        });
+        client.on('error', () => {}); // close/reconnect and the deadline handle transport errors
+        client.on('close', () => {
+          if (gen !== this.generation) return;
+          if (this.subscribed) this.started = performance.now();
+          this.subscribed = false;
+          if (this.hadConnection || this.status === 'waiting') this.setStatus('reconnecting');
+          clearTimeout(this.timeout);
+          this.timeout = setTimeout(() => {
+            if (gen === this.generation && !this.subscribed) this.fail();
+          }, 16000);
+        });
+        client.on('connect', () => client.subscribe(incoming, {qos:0}, (error, grants) => {
+          if (gen !== this.generation) return;
+          if (error || grants?.[0]?.qos !== 0) return this.fail();
+          clearTimeout(this.timeout);
+          this.subscribed = true;
+          this.started = performance.now();
+          if (!this.guest && !this.hadConnection) this.setStatus('waiting');
+          clearInterval(this.timer);
+          this.timer = setInterval(() => this.tick(), 1000);
+          this.tick();
+        }));
+        client.on('message', (name, bytes, packet) => {
+          if (gen === this.generation && name === incoming && !packet.retain && bytes.length >= 29 && bytes.length <= 32768)
+            this.receive(bytes, gen);
+        });
+      } catch { if (gen === this.generation) this.fail(); }
     }
 
-    schedule(delay) {
-      clearTimeout(this.timer);
-      if (this.active) this.timer = setTimeout(() => this.tick(), delay);
+    fail() {
+      this.close();
+      this.setStatus('unreachable');
     }
 
-    hurry() {
-      if (this.request) this.urgent = true;
-      else this.schedule(0);
+    async publish(data) {
+      if (!this.subscribed || !this.client?.connected) return;
+      const client = this.client;
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const plain = new TextEncoder().encode(JSON.stringify({
+        ...data, guest:this.guest, from:this.session, seq:++this.seq
+      }));
+      try {
+        const body = await crypto.subtle.encrypt({name:'AES-GCM', iv}, this.key, plain);
+        if (this.client !== client || !client.connected) return;
+        const frame = new Uint8Array(12 + body.byteLength);
+        frame.set(iv);
+        frame.set(new Uint8Array(body),12);
+        client.publish(this.out, frame, {qos:0,retain:false});
+      } catch { if (this.client === client) this.fail(); }
+    }
+
+    async receive(bytes, gen) {
+      let data;
+      try {
+        const raw = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes.subarray(0,12)}, this.key, bytes.subarray(12));
+        data = JSON.parse(new TextDecoder().decode(raw));
+      } catch { return; }
+      if (gen !== this.generation || data.guest !== !this.guest || !validCode.test(data.from)) return;
+      const now = performance.now();
+      if (this.guest) {
+        if (data.to !== this.session) return;
+        if (data.full) {
+          this.close();
+          this.setStatus('full');
+          return;
+        }
+        if (this.remote === data.from && data.seq <= this.lastSeq) return;
+        this.remote = data.from;
+        this.lastSeq = data.seq;
+        this.lastSeen = now;
+        this.updateGuest(data);
+      } else {
+        if (this.partner && data.token !== this.seat && now - this.lastSeen < 12000) {
+          this.publish({to:data.from, full:true});
+          return;
+        }
+        if (this.partner === data.from && data.seq <= this.lastSeq) return;
+        this.lastSeq = data.seq;
+        this.lastSeen = now;
+        this.seat = data.token;
+        const reply = !this.admitted || this.partner !== data.from || data.input.length;
+        this.updateHost({...data, partner:data.from});
+        if (reply) this.broadcast();
+      }
+    }
+
+    broadcast() {
+      if (this.partner && this.snapshot) this.publish({to:this.partner, snapshot:this.snapshot, ack:this.receivedId});
+    }
+
+    tick() {
+      const now = performance.now();
+      if (!this.subscribed) {
+        if (now - this.started > 20000) this.fail();
+        return;
+      }
+      if (this.admitted && now - this.lastSeen > 6500) this.setStatus('reconnecting');
+      if (this.guest) {
+        if (!this.admitted && now - Math.max(this.started,this.lastSeen) > 15000) this.setStatus('missing');
+        this.publish({token:this.token, visible:!document.hidden, input:this.pendingInputs});
+      }
     }
 
     wake() {
-      if (this.active) this.hurry();
+      if (!this.active) return;
+      if (!this.client?.connected && this.client) this.connect();
+      else if (this.subscribed) this.tick();
     }
 
     send(message) {
-      if (!this.active) return false;
-      if (!this.guest && message.type === 'state') {
-        const modeChanged = message.mode !== this.snapshot?.mode || message.round !== this.snapshot?.round;
+      if (!this.active || !this.admitted) return false;
+      if (!this.guest) {
         this.snapshot = message;
-        this.dirty = true;
-        if (modeChanged) this.hurry();
-        return true;
+        this.broadcast();
+      } else {
+        if (message.type !== 'presence') {
+          if (this.pendingInputs.length >= 16) return false;
+          this.pendingInputs.push({id:++this.inputId,message});
+        }
+        this.tick();
       }
-      if (!this.guest || !this.admitted) return false;
-      if (message.type !== 'presence' && this.pendingInputs.length < 16) {
-        this.pendingInputs.push({ id: ++this.inputId, message });
-      } else if (message.type !== 'presence') {
-        return false;
-      }
-      this.hurry();
       return true;
     }
 
-    async tick() {
-      if (!this.active || this.request) return;
-      const generation = this.generation;
-      const controller = new AbortController();
-      this.request = controller;
-      const timeout = setTimeout(() => controller.abort(), 4000);
-      const snapshot = this.dirty ? this.snapshot : null;
-      const body = this.guest
-        ? { role: 'guest', token: this.token, session: this.session, visible: !document.hidden, version: this.version, input: this.pendingInputs }
-        : { role: 'host', token: this.token, open: this.needsOpen, snapshot, acknowledgement: { session: this.partner, id: this.receivedId } };
-      try {
-        const response = await fetch(this.url, {
-          method: 'POST', body: JSON.stringify(body),
-          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-          cache: 'no-store', signal: controller.signal,
-        });
-        const data = await response.json();
-        if (generation !== this.generation) return;
-        if (response.ok) {
-          this.failed = 0;
-          if (this.guest) this.updateGuest(data);
-          else {
-            this.needsOpen = false;
-            if (snapshot === this.snapshot) this.dirty = false;
-            this.updateHost(data);
-          }
-        } else if (this.guest && ['missing', 'full'].includes(data.error)) {
-          this.failed++;
-          this.setStatus(data.error);
-        } else if (!this.guest && data.error === 'missing' && !this.needsOpen) {
-          this.needsOpen = true;
-          this.setStatus('reconnecting');
-        } else {
-          throw new Error('Room server returned an error');
-        }
-      } catch {
-        if (generation !== this.generation) return;
-        this.failed++;
-        if (this.failed >= 3) this.setStatus('unreachable');
-        else if (!this.needsOpen && this.hadConnection) this.setStatus('reconnecting');
-      } finally {
-        clearTimeout(timeout);
-        if (generation === this.generation) {
-          this.request = null;
-          const delay = this.failed ? Math.min(700 + this.failed * 400, 4500)
-            : this.urgent ? 0 : this.admitted && this.playing ? 125 : 650;
-          this.urgent = false;
-          this.schedule(delay);
-        }
-      }
-    }
-
     updateGuest(data) {
-      if (!data.hostActive) {
-        this.setStatus('reconnecting');
-        return;
-      }
       this.stopOnNewRound(data.snapshot);
       this.pendingInputs = this.pendingInputs.filter(({ id }) => id > data.ack);
       this.setStatus('connected');
-      this.version = data.version;
+
       if (data.snapshot) {
-        this.playing = data.snapshot.mode === 'playing';
         this.onMessage(data.snapshot);
       }
     }
@@ -371,14 +421,15 @@ const minerRooms = (() => {
         this.receivedId = entry.id;
         this.onMessage(entry.message);
       }
-      this.playing = this.snapshot?.mode === 'playing';
     }
 
     close() {
       this.generation++;
-      clearTimeout(this.timer);
-      this.request?.abort();
-      this.request = null;
+      clearInterval(this.timer);
+      clearTimeout(this.timeout);
+      this.subscribed = false;
+      this.client?.end(true);
+      this.client = null;
       this.active = false;
       this.admitted = false;
       this.pendingInputs = [];
