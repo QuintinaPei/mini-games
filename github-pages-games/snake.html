@@ -353,51 +353,61 @@
       justify-content: center;
     }
 
-    .dpad {
-      display: grid;
-      grid-template-columns: repeat(3, 47px);
-      gap: 7px;
+    .dial {
+      width: min(100%, 174px);
+      aspect-ratio: 1;
+      position: relative;
       align-self: center;
-      margin: 15px 0 14px;
-    }
-
-    .dpad button {
-      display: grid;
-      place-items: center;
-      min-width: 0;
-      height: 43px;
-      border: 1px solid #c3d0bc;
-      background: #edf1e6;
-      border-radius: 9px;
-      box-shadow: 0 3px #cbd6c4;
-      color: #38503c;
+      margin: 12px auto;
+      border-radius: 50%;
+      border: 5px solid #dbe4d1;
+      background: radial-gradient(circle, #314a3c 49%, transparent 50%),
+        repeating-conic-gradient(#9ab495 0 1deg, transparent 1deg 15deg),
+        linear-gradient(#263e32,#486652);
+      box-shadow: inset 0 4px 8px #10241bbe, 0 2px 0 #adbda5;
       touch-action: none;
       user-select: none;
+      -webkit-touch-callout: none;
+      cursor: grab;
     }
-
-    .dpad button:hover { background: #e0ebd4; }
-    .dpad button:active {
-      background: #dcebbd;
-      transform: translateY(2px);
-      box-shadow: 0 1px #9eb484;
+    .dial button {
+      position: absolute;
+      inset: 0 34% 68%;
+      transform-origin: 50% 156.25%;
+      transform: rotate(var(--angle,0deg));
+      border: none;
+      background: transparent;
+      padding: 0;
+      color: #d9e8cd;
     }
-
-    .dpad button:first-child { grid-column: 2; }
-    .dpad button:nth-child(2) { grid-column: 1; }
-
-    .dpad button::before {
-      content: "";
-      width: 13px;
-      height: 11px;
-      background: currentColor;
-      clip-path: polygon(50% 0, 100% 100%, 0 100%);
-      transform: rotate(var(--angle, 0deg));
+    .dial button::before {
+      content: '';
+      display: block;
+      width: 25%; aspect-ratio: 1;
+      margin: 12% auto 0;
+      border: solid currentColor;
+      border-width: 3px 3px 0 0;
+      transform: rotate(-45deg);
     }
-
-    .dpad [data-direction="left"] { --angle: -90deg; }
-    .dpad [data-direction="down"] { --angle: 180deg; }
-    .dpad [data-direction="right"] { --angle: 90deg; }
-
+    .dial [data-direction="left"] { --angle: -90deg; }
+    .dial [data-direction="down"] { --angle: 180deg; }
+    .dial [data-direction="right"] { --angle: 90deg; }
+    .dial .lit { color: var(--lime); filter: drop-shadow(0 0 4px #cefc6b); }
+    .thumb {
+      position: absolute; inset: 28%;
+      border-radius: 50%;
+      background: radial-gradient(circle at 40% 25%, #ecffaa, #b2e369 74%);
+      border: 2px solid #efffc6;
+      box-shadow: 0 4px #769947, 0 7px 12px #13291eee;
+      pointer-events: none;
+      transition: transform 115ms ease-out;
+    }
+    .thumb::before {
+      content: ''; position: absolute; inset: 23%; border-radius: 50%;
+      box-shadow: inset 0 2px 5px #678b3970, 0 1px #eeffab;
+    }
+    .dial.dragging { cursor: grabbing; }
+    .dragging .thumb { transition: none; }
     .control-notes {
       display: flex;
       justify-content: center;
@@ -445,13 +455,7 @@
         padding-inline: 5px;
       }
       .controls.pane { border-top: 0; }
-      .dpad {
-        width: min(100%, 174px);
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 5px;
-        margin-block: 9px;
-      }
-      .dpad button { height: 48px; }
+      .dial { margin-block: 8px; }
       .control-notes { font-size: 0.75rem; }
       .cabinet { padding: 9px 9px 8px; border-radius: 16px; }
       .screen { border-radius: 9px; }
@@ -464,6 +468,63 @@
       .primary { margin-top: 13px; }
       .prompt h2 { font-size: 1.2rem; }
       .prompt p { margin-top: 6px; }
+    }
+    @media (orientation:landscape) and (max-height:600px), (orientation:landscape) and (pointer:coarse) and (max-width:1400px) {
+      main {
+        --side: clamp(164px, 30vw, 275px);
+        width: min(calc(100% - 24px), calc((100dvh - 102px) * 1.41176 + var(--side) + 30px));
+        display: grid;
+        grid-template-columns: minmax(0,1fr) var(--side);
+        grid-template-rows: auto auto;
+        gap: 8px 14px;
+        align-self: center;
+        padding: 0;
+      }
+      .layout { display: contents; }
+      header { grid-column: 2; margin: 0; align-self: end; justify-content: center; }
+      .identity, .controls h2, .control-notes, legend, .prompt .shortcut-text { display:none; }
+      .game-header-actions { flex-direction: row; gap: 6px; }
+      .collection-link, .sound { min-height: 34px; font-size: 12px; padding: 4px 7px; gap: 4px; }
+      .cabinet { grid-area: 1 / 1 / 3 / 2; align-self: center; padding: 7px; border-radius: 14px; }
+      .level-bar { padding: 0 2px 5px; font-size: 12px; }
+      .cabinet-bar { padding-top: 5px; }
+      .action { min-height: 32px; padding: 4px 9px; }
+      .prompt { padding: 12px; }
+      .prompt h2 { font-size: 18px; }
+      .prompt p { margin-top: 5px; font-size: 13px; }
+      .primary { margin-top: 10px; min-height: 38px; }
+      aside { display: flex; grid-column: 2; align-self: start; border-radius: 16px; }
+      .metric { padding: 5px; }
+      .metric p, .choices span { font-size: 12px; }
+      .metric output { font-size: 20px; margin-top: 2px; }
+      .pane { padding: 4px 6px; }
+      .choices { margin: 0; padding: 1px; }
+      .choices span { min-height: 28px; }
+      .controls.pane { border: 0; padding: 3px 8px 10px; }
+      .dial { width: min(100%, 210px, calc(100dvh - 164px)); margin: 0 auto; }
+    }
+    @media (orientation:landscape) and (max-height:330px) {
+      .metric p,.metric output { display: inline; font-size: 12px; }
+      .dial { width: min(100%, calc(100dvh - 140px)); }
+    }
+    @media (orientation:portrait) and (max-height:730px) {
+      main { padding-block: 8px; }
+      header { margin-bottom: 10px; }
+      .dial { width: min(100%, 138px); margin-block: 6px; }
+      .layout { gap: 10px; }
+    }
+    @media (orientation:portrait) and (max-height:670px) {
+      .identity p, .control-notes, .logo { display:none; }
+      h1 { font-size: 18px; white-space: nowrap; }
+      header { gap: 4px; }
+      .game-header-actions { flex-direction: row; gap: 4px; }
+      .collection-link,.sound { min-height: 35px; padding: 4px 6px; font-size: 12px; }
+      .metric { padding: 8px 2px; }
+      .metric output { font-size: 20px; }
+      .pane { padding: 7px 4px; }
+      .choices { gap: 0; padding: 2px; margin-top: 4px; }
+      .choices span { font-size: 12px; }
+      main { width: min(calc(100% - 24px),calc((100dvh - 342px) * 1.41176)); }
     }
   </style>
 </head>
@@ -536,16 +597,17 @@
         </div>
 
         <section class="pane controls" aria-labelledby="controls-title">
-          <h2 id="controls-title">方向控制</h2>
-          <div class="dpad">
+          <h2 id="controls-title">滑动摇杆</h2>
+          <div class="dial" role="group" aria-label="拖动摇杆转向">
             <button type="button" data-direction="up" aria-label="向上"></button>
             <button type="button" data-direction="left" aria-label="向左"></button>
             <button type="button" data-direction="down" aria-label="向下"></button>
             <button type="button" data-direction="right" aria-label="向右"></button>
+            <span class="thumb" aria-hidden="true"></span>
           </div>
           <p class="control-notes">
             <span class="keyboard-note"><kbd>W A S D</kbd> / 方向键移动<br>空格键暂停或继续</span>
-            <span class="touch-note">滑动棋盘或点方向键</span>
+            <span class="touch-note">按住滑动 · 支持横屏</span>
           </p>
         </section>
       </aside>
@@ -697,7 +759,8 @@
     let turns;
     let apple;
     let score;
-    let timer;
+    let timer, previousSnake, stepStart, stepDuration;
+    let waitingToMove = false;
     let gesture;
 
     function pixelApple(context, x, y, unit, colors) {
@@ -742,7 +805,7 @@
       ctx.fill();
     }
 
-    function draw() {
+    function draw(progress = 1) {
       ctx.drawImage(backdrop, 0, 0);
       for (const index of obstacles) {
         const x = (index % columns) * cell;
@@ -757,8 +820,9 @@
       }
 
       for (const [index, part] of snake.entries()) {
-        const x = part.x * cell;
-        const y = part.y * cell;
+        const from = previousSnake?.[index] ?? part;
+        const x = (from.x + (part.x - from.x) * progress) * cell;
+        const y = (from.y + (part.y - from.y) * progress) * cell;
         const lightness = Math.max(38, 59 - index * 2);
         const color = index === 0 ? '#d3f879' : 'hsl(88 53% ' + lightness + '%)';
         roundedSquare(x + 2.5, y + 2.5, 25, 5, color);
@@ -803,6 +867,7 @@
     }
 
     function newBoard() {
+      previousSnake = null;
       const level = levels[levelIndex];
       snake = [{x: 7, y: 4}, {x: 6, y: 4}, {x: 5, y: 4}, {x: 4, y: 4}, {x: 4, y: 3}, {x: 4, y: 2}];
       direction = vectors.right;
@@ -822,17 +887,38 @@
     }
 
     function scheduleTick(minimumDelay = 0) {
-      window.clearTimeout(timer);
+      cancelAnimationFrame(timer);
       const base = difficultySpeeds[difficulty];
       const levelIncrease = Math.min(levelIndex, 2) * 11 + Math.floor(Math.max(0, levelIndex - 2) * 1.5);
       const appleIncrease = Math.min(8, Math.floor(eaten / 3) * 4);
-      timer = window.setTimeout(tick, Math.max(minimumDelay, 48, base - levelIncrease - appleIncrease));
+      stepDuration = Math.max(58, base - levelIncrease - appleIncrease);
+      waitingToMove = minimumDelay > 0;
+      stepStart = performance.now();
+      if (waitingToMove) {
+        stepDuration = minimumDelay;
+        previousSnake = null;
+      }
+      timer = requestAnimationFrame(animate);
+    }
+
+    function animate(now) {
+      if (state !== 'running') return;
+      const elapsed = Math.max(0, now - stepStart);
+      if (elapsed >= stepDuration) {
+        draw();
+        tick();
+        // Carry fractional frame time forward without skipping cells after a stall.
+        stepStart = now - Math.min(16, elapsed - stepDuration);
+      } else {
+        if (!waitingToMove) draw(elapsed / stepDuration);
+        timer = requestAnimationFrame(animate);
+      }
     }
 
     function startLevel() {
       newBoard();
       setState('running');
-      scheduleTick(800);
+      scheduleTick(430);
     }
 
     function startRun() {
@@ -843,8 +929,10 @@
 
     function pauseOrResume() {
       if (state === 'running') {
-        window.clearTimeout(timer);
+        cancelAnimationFrame(timer);
         gesture = undefined;
+        releaseStick();
+        draw();
         setState('paused');
       } else if (state === 'paused') {
         setState('running');
@@ -900,6 +988,7 @@
 
       const next = vectors[name];
       const previous = turns.at(-1) ?? direction;
+      if (waitingToMove && previous.x * next.x + previous.y * next.y >= 0) stepStart = performance.now() - stepDuration;
       if (previous.x * next.x + previous.y * next.y !== 0 || turns.length >= 2) return;
       turns.push(next);
     }
@@ -936,6 +1025,7 @@
         return;
       }
 
+      previousSnake = snake.slice();
       direction = nextDirection;
       snake.unshift(head);
       if (eating) {
@@ -957,8 +1047,7 @@
       } else {
         snake.pop();
       }
-      draw();
-
+      draw(0);
       scheduleTick();
     }
 
@@ -986,19 +1075,60 @@
       input.addEventListener('change', () => {
         difficulty = input.value;
         writePreference('difficulty', difficulty);
-        if (state === 'running') scheduleTick();
+        // Apply speed changes on the next cell.
       });
     });
 
+    const dial = document.querySelector('.dial');
+    const thumb = dial.querySelector('.thumb');
+    let stick;
+    function steer(event) {
+      if (stick?.id !== event.pointerId) return;
+      const dx = event.clientX - stick.x;
+      const dy = event.clientY - stick.y;
+      const distance = Math.hypot(dx, dy);
+      const scale = Math.min(1, stick.radius / (distance || 1));
+      thumb.style.transform = 'translate(' + dx * scale + 'px,' + dy * scale + 'px)';
+      if (distance < stick.radius * 0.24) {
+        stick.name = null;
+      } else {
+        // Hold the current axis near a diagonal to avoid accidental double turns.
+        const x = Math.abs(dx), y = Math.abs(dy);
+        if (stick.name && Math.max(x,y) < Math.min(x,y) * 1.28) return;
+        const name = x > y ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+        if (stick.name === name) return;
+        stick.name = name;
+        requestTurn(name);
+      }
+      for (const button of buttonDirections) button.classList.toggle('lit', button.dataset.direction === stick.name);
+    }
+    function releaseStick(event) {
+      if (!stick || (event && event.pointerId !== stick.id)) return;
+      stick = null;
+      dial.classList.remove('dragging');
+      thumb.style.transform = '';
+      for (const button of buttonDirections) button.classList.remove('lit');
+    }
+    dial.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0 || stick) return;
+      const rect = dial.getBoundingClientRect();
+      stick = {id:event.pointerId, x:rect.left + rect.width/2, y:rect.top + rect.height/2, radius:rect.width * 0.26};
+      dial.setPointerCapture(event.pointerId);
+      dial.classList.add('dragging');
+      steer(event);
+    });
+    dial.addEventListener('pointermove', steer);
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) dial.addEventListener(type, releaseStick);
+    dial.addEventListener('contextmenu', event => event.preventDefault());
     for (const button of buttonDirections) {
-      button.addEventListener('pointerdown', event => {
-        if (event.isPrimary && event.button === 0) requestTurn(button.dataset.direction);
-      });
       button.addEventListener('click', event => {
-        // Keyboard and assistive-technology clicks have no pointer press.
         if (event.detail === 0) requestTurn(button.dataset.direction);
       });
     }
+    matchMedia('(orientation: landscape)').addEventListener('change', () => {
+      releaseStick();
+      if (state === 'running') pauseOrResume();
+    });
 
     document.addEventListener('keydown', event => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
@@ -1032,7 +1162,8 @@
       const dx = event.clientX - gesture.x;
       const dy = event.clientY - gesture.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < swipeThreshold) return;
-      gesture = undefined;
+      gesture.x = event.clientX;
+      gesture.y = event.clientY;
       if (Math.abs(dx) > Math.abs(dy)) requestTurn(dx > 0 ? 'right' : 'left');
       else requestTurn(dy > 0 ? 'down' : 'up');
     }
